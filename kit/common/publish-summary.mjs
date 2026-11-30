@@ -5,7 +5,8 @@
 // moment an `/rfc` run stops.
 //
 // Mechanical, not LLM-authored: everything below is either parsed out of the state
-// file the run was already maintaining (`.work/<slug>/rfc.md`) or
+// file the run was already maintaining (`.work/<slug>/rfc.md`) — its Steps and its
+// escalations through `state-check.mjs --json`, the kit's one parser of that file — or
 // computed from git — branch, commits ahead of
 // `base`, a one-line diffstat, `scope-report.mjs`'s per-package table. `status` is the
 // one thing only the run knows, because it is why the run stopped, not something
@@ -20,7 +21,7 @@
 // Usage: just publish-summary slug=<slug> status=<COMPLETED|BLOCKED|BUDGET_EXHAUSTED>
 //        (directly: node .dev/kit/common/publish-summary.mjs <slug> <status> [base]; default base origin/main)
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,8 +48,7 @@ function git(...argv) {
 }
 
 /** The body of one `## Heading` section (case-insensitive), HTML comments stripped —
- *  same extractor `worktree-status.mjs`'s `blockedIn()` uses, re-implemented here
- *  rather than imported: gate scripts stay standalone, no import surface between them. */
+ *  read for `## Log`'s turn count, which the state grammar does not type. */
 function section(text, heading) {
   const re = new RegExp(`^##\\s+${heading}\\s*$`, 'mi')
   const start = text.search(re)
@@ -79,15 +79,41 @@ const text = readFileSync(file, 'utf8')
 
 const objective = (text.match(/^#\s+(?:RFC\s*[—-]\s*)?(.+)$/m)?.[1] ?? '—').trim()
 
-const checklistBody = section(text, 'Steps')
-const items = (checklistBody ?? '')
-  .split('\n')
-  .map((l) => l.match(/^-\s*\[([ xX])\]\s*(.+)$/))
-  .filter(Boolean)
-  .map((m) => ({ done: m[1].trim() !== '', text: m[2].trim() }))
-const doneCount = items.filter((i) => i.done).length
+/** The parse of the state file by `state-check.mjs --json`, run as its own process (it
+ *  ships beside this one). Exit 1 still prints the whole parse: a file that breaks the
+ *  grammar is still summarized — `just state-check` is where it is refused. A file whose
+ *  title names no kind (`# RFC` alone, from before the grammar) is read as an RFC.
+ *  `{ why }` when the parser cannot run: the summary says so and is still written. */
+function parseState() {
+  const script = fileURLToPath(new URL('./state-check.mjs', import.meta.url))
+  const once = (...kind) => spawnSync(process.execPath, [script, '--json', ...kind, file], { encoding: 'utf8' })
+  let r = once()
+  if (r.status === 2) r = once('--kind', 'rfc')
+  if (r.status === 0 || r.status === 1) {
+    try {
+      return JSON.parse(r.stdout)
+    } catch { /* falls through to the reason below */ }
+  }
+  const why = String(r.stderr ?? '').trim().split('\n')[0].replace(/^state-check: /, '')
+  return { why: why || r.error?.message || `state-check exited ${r.status}` }
+}
 
-const blockedLines = nonPlaceholderLines(section(text, 'Blocked on the human'))
+/** One line per escalation: `E2 scope · phase 2 — <question> [default: a]`, an approval
+ *  with its Decision, a legacy free-text escalation as it was written. */
+function escalationLine(e) {
+  if (e.legacy) return e.text
+  const flat = (s) => s.replace(/\s*\n\s*/g, ' ')
+  const what = e.class === 'approval' ? e.decision : e.question
+  return `${e.id} ${e.class} · ${e.subject}${what ? ` — ${flat(what)}` : ''}`
+    + (e.default ? ` [default: ${flat(e.default)}]` : '')
+}
+
+const state = parseState()
+const items = state.steps?.items ?? []
+const doneCount = items.filter((i) => i.done).length
+const escalations = state.escalations ?? []
+const unavailable = state.why ? [`— not available: ${state.why} —`] : null
+
 const logLines = nonPlaceholderLines(section(text, 'Log'))
 
 const ahead = git('rev-list', '--count', `${base}..HEAD`)
@@ -123,11 +149,11 @@ const body = [
   '',
   `## Remaining work (${doneCount}/${items.length} done)`,
   '',
-  ...(items.length ? items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.text}`) : ['— none —']),
+  ...(unavailable ?? (items.length ? items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.text}`) : ['— none —'])),
   '',
   '## Blocked on the human',
   '',
-  ...(blockedLines.length ? blockedLines.map((l) => (l.startsWith('-') ? l : `- ${l}`)) : ['— none —']),
+  ...(unavailable ?? (escalations.length ? escalations.map((e) => `- ${escalationLine(e)}`) : ['— none —'])),
   '',
   scopeReport(),
 ].join('\n')

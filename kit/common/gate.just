@@ -541,6 +541,28 @@ publish-summary slug status base=base:
     case '{{status}}' in COMPLETED|BLOCKED|BUDGET_EXHAUSTED) ;; *) echo "unknown status: {{status}}" >&2; exit 2 ;; esac
     node {{kit}}/publish-summary.mjs {{slug}} {{status}} {{base}}
 
+# ── State files (opt-in, never in `check` by default) ───────────────────────
+# `just state-check <slug>` parses `.work/<slug>/defect.md` and `rfc.md` — header,
+# Steps, the escalation entries under `## Blocked on the human`, the `answered:` lines —
+# with `state-check.mjs`, the one parser `status` and `publish-summary` read through
+# (rules/agent/autonomy.md, Escalate). Exit 1 names each violation with its line. A
+# free-text escalation from before the grammar is a warning; `--strict` refuses it:
+# `just state-check <slug> --strict`. `--json` prints the parse (schema `state/v1`).
+# A ticket RFC's body lives on the tracker, so pipe it:
+#   gh issue view <n> --json body -q .body | node {{kit}}/state-check.mjs --kind rfc -
+# A shebang recipe because it loops over the files it finds. Needs a POSIX shell.
+state-check slug *flags:
+    #!/usr/bin/env sh
+    set -u
+    found=0 rc=0
+    for f in .work/{{slug}}/defect.md .work/{{slug}}/rfc.md; do
+        [ -f "$f" ] || continue
+        found=1
+        node {{kit}}/state-check.mjs {{flags}} "$f" || { s=$?; [ "$s" -gt "$rc" ] && rc=$s; }
+    done
+    [ "$found" = 1 ] || { echo "state-check: no defect.md or rfc.md under .work/{{slug}}/" >&2; exit 2; }
+    exit "$rc"
+
 # ── Scope report (indicator, never a gate) ──────────────────────────────────
 # Per package — the nearest manifest below the root, else the top-level directory —
 # the lines this branch added and removed against `{{base}}`, and whether the RFC's

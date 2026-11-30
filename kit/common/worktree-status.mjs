@@ -21,9 +21,10 @@
 //
 // Usage: just status   (directly: node .dev/kit/common/worktree-status.mjs [base-ref]; default origin/main)
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { advice, staleWork } from './work-stale.mjs'
 
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'origin/main'
@@ -74,23 +75,35 @@ function reviewState(tree) {
   return `${verdict} (stale${since ? `, +${since}` : ''})`
 }
 
-/** The lines of a worklist's `## Blocked on the human` section that are really there:
- *  no HTML comments, no `- <placeholder>` left over from the template. */
-function blockedIn(file) {
-  let text
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch {
-    return []
+const STATE_CHECK = fileURLToPath(new URL('./state-check.mjs', import.meta.url))
+
+/** One line per escalation: `E2 scope · phase 2 — <question> [default: a]`, an approval
+ *  with its Decision, a legacy free-text escalation as it was written. */
+function escalationLine(e) {
+  if (e.legacy) return e.text
+  const flat = (s) => s.replace(/\s*\n\s*/g, ' ')
+  const what = e.class === 'approval' ? e.decision : e.question
+  return `${e.id} ${e.class} · ${e.subject}${what ? ` — ${flat(what)}` : ''}`
+    + (e.default ? ` [default: ${flat(e.default)}]` : '')
+}
+
+/** What a worklist's `## Blocked on the human` holds, one line per escalation, read
+ *  through `state-check.mjs --json` — the kit's one parser of the state file, run as its
+ *  own process. Exit 1 still prints the whole parse: a file that breaks the grammar keeps
+ *  its escalations visible here. A title naming no kind is read as the file name says.
+ *  When the parser cannot run, that is the line: an escalation hidden by a crash is worse
+ *  than a false alarm. */
+function blockedIn(file, kind) {
+  const once = (...k) => spawnSync(process.execPath, [STATE_CHECK, '--json', ...k, file], { encoding: 'utf8' })
+  let r = once()
+  if (r.status === 2) r = once('--kind', kind)
+  if (r.status === 0 || r.status === 1) {
+    try {
+      return JSON.parse(r.stdout).escalations.map(escalationLine)
+    } catch { /* falls through to the reason below */ }
   }
-  const start = text.search(/^##\s+Blocked on the human\s*$/mi)
-  if (start === -1) return []
-  const rest = text.slice(start).replace(/^##[^\n]*\n/, '')
-  const section = rest.split(/^##\s/m)[0].replace(/<!--[\s\S]*?-->/g, '')
-  return section
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^[-*]?\s*<[^>]*>$/.test(l))
+  const why = String(r.stderr ?? '').trim().split('\n')[0].replace(/^state-check: /, '')
+  return [`state-check cannot read it: ${why || r.error?.message || `exit ${r.status}`}`]
 }
 
 const RANK = ['defect.md', 'rfc.md']
@@ -105,7 +118,7 @@ function worklists(root) {
     if (!entry.isDirectory()) continue
     const slug = entry.name
     const add = (rel) =>
-      found.push({ slug, file: rel, label: `${slug}/${rel.replace(/\.md$/, '')}`, path: join(root, slug, ...rel.split('/')) })
+      found.push({ slug, file: rel, kind: rel.replace(/\.md$/, ''), label: `${slug}/${rel.replace(/\.md$/, '')}`, path: join(root, slug, ...rel.split('/')) })
     for (const name of RANK) if (existsSync(join(root, slug, name))) add(name)
   }
   // By slug, then by rank — never by the spelling of the file name.
@@ -126,7 +139,7 @@ function worklistState(tree) {
   const label = newest.label + (found.length > 1 ? ` (+${found.length - 1})` : '')
   const winners = new Map(found.map((w) => [w.slug, w]))
   const blocked = [...winners.values()].flatMap((w) =>
-    blockedIn(w.path).map((line) => (w === newest ? line : `${w.label}: ${line.replace(/^[-*]\s*/, '')}`)))
+    blockedIn(w.path, w.kind).map((line) => (w === newest ? line : `${w.label}: ${line.replace(/^[-*]\s*/, '')}`)))
   return { label, blocked }
 }
 
