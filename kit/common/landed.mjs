@@ -7,7 +7,10 @@
 // fast-forward. A squash merge — the default on many forges — leaves the branch
 // forever "unmerged", and `tree-rm` refused every one of them (#57). The second test
 // recognises it without a forge, a CLI or a token: the patch-id of the branch's
-// cumulative diff since its merge base matches a commit on `base` since then.
+// cumulative diff since its merge base matches a commit on `base` since then. An L4
+// phase `phase/<slug>/<n>` is a third shape: merged --no-ff into `rfc/<slug>`, which is
+// squashed whole, so the phase's own patch-id matches nothing. It has landed when it is
+// an ancestor of an `rfc/<slug>` (local or remote-tracking) that has.
 //
 // Measured, and rejected: `git cherry` compares commit by commit, so it misses a
 // squash of several commits; "the paths are identical on base" fails as soon as a
@@ -48,7 +51,20 @@ function judge(branch, base, cwd) {
   // patch-id reads, and a real squash would go unrecognised.
   const [own] = patchIds(cwd, git(cwd, ['diff', ...RAW, mb, branch]) || '')
   if (!own) return false // a branch whose changes cancel out proves nothing
-  return patchIds(cwd, git(cwd, ['log', '-p', ...RAW, '--format=commit %H', `${mb}..${base}`]) || '').has(own)
+  if (patchIds(cwd, git(cwd, ['log', '-p', ...RAW, '--format=commit %H', `${mb}..${base}`]) || '').has(own)) return true
+  return viaIntegration(branch, base, cwd)
+}
+
+/** An L4 phase `phase/<slug>/<n>` reaches base only through `rfc/<slug>`: merged into it,
+ *  then squashed whole, so its own patch-id matches nothing on base. It has landed when it
+ *  is an ancestor of `rfc/<slug>` — local, else a remote-tracking copy — that has landed. */
+function viaIntegration(branch, base, cwd) {
+  const slug = branch.match(/^phase\/(.+)\/\d+$/)?.[1]
+  if (!slug) return false
+  const refs = (git(cwd, ['for-each-ref', '--format=%(refname)', `refs/heads/rfc/${slug}`, `refs/remotes/*/rfc/${slug}`]) || '')
+    .split('\n').filter(Boolean)
+  return refs.some((rfc) => spawnSync('git', ['merge-base', '--is-ancestor', branch, rfc], { cwd }).status === 0
+    && judge(rfc, base, cwd) === true)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
