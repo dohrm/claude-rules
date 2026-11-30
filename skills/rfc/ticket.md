@@ -70,8 +70,8 @@ the account you act as.
 
 ## The body
 
-Exactly `<rfc-body>` from `SKILL.md`, in the tracker's format, plus — only while it
-holds — a `## Blocked on the human` section.
+Exactly `<rfc-body>` from `SKILL.md`, in the tracker's format; its `## Blocked on the
+human` section only while it holds.
 
 ## A round
 
@@ -139,9 +139,13 @@ if not) — never commit it.
 
 - Take who set `ready` from the pre-fetched context, else from the status history,
   then apply `SKILL.md`'s account rule.
-- Escalate in two places: a `## Blocked on the human` section in the body, and a
-  comment mentioning the human. Remove the section once unblocked. A runner's `.work/`
-  is read by nobody.
+- Escalate in two places: a `## Blocked on the human` section in the body, one entry
+  per escalation (`SKILL.md` § 4, Escalate as an entry), and a comment mentioning the
+  human. A runner's `.work/` is read by nobody.
+- Once answered, remove the entry (the section with its last one) and record the
+  answer in a 🤖 comment, as its own line `- answered: E3 scope → a by <account>`: the
+  body carries no history. `state-check --answers -` reads those lines from any
+  comment text piped to it.
 
 ## Writes are visible
 
