@@ -12,6 +12,49 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Added — typed state files: one parser, structured escalations
+
+`rfc.md` (or the RFC ticket body) and `defect.md` have a grammar for their machine-read
+parts, and **`kit/common/state-check.mjs`** is its one parser: a machine — `just status`,
+`just publish-summary`, an L5 proxy outside the repo — reads the state without an LLM.
+The prose sections (Request, Goal, Scope, Model, the reasons of local decisions) stay prose.
+
+- **An escalation is an entry** under `## Blocked on the human`, one per question:
+
+  ```markdown
+  ### E3 — scope · phase 2, step 1 — idempotency key
+  - Question: Key uploads by content hash, or by a client-generated id?
+  - Context: the RFC names no key; two clients may upload the same file.
+  - Options: a) content hash (recommended); b) client-generated id
+  - Reversible: no
+  - Default: a
+  ```
+
+  Classes `budget | scope | product | approval`; a spec gap is `scope`, a hard
+  checkpoint (`ready`, a hold waiting on someone, an ADR status, a `**Stakes**` change,
+  the L4 hand-back) is an `approval` with `- Decision:` and `- Evidence:`. An id is never
+  reused. Once answered the entry leaves for one line,
+  `answered: E<n> <class> → <choice> by <account>` — under `## Log`, or in a 🤖 comment
+  for a ticket RFC (`state-check --answers -` reads it from any text).
+- **`node state-check.mjs [--json] [--strict] [--kind rfc|defect] <path | ->`**: exit 0
+  parsed, 1 a violation (each named with its line), 2 usage. `--json` carries
+  `"schema": "state/v1"` and prints the whole parse even on exit 1. It also refuses a
+  `Status` outside the kind's enum and a step without `proof:` (a `⏸` hold carries
+  `check:`).
+- **`just state-check <slug>`** runs it on `.work/<slug>/defect.md` and `rfc.md`. Opt-in,
+  never in `check` by default.
+- **`just status` and `just publish-summary` read through it**: one line per escalation,
+  `E3 scope · phase 2, step 1 — idempotency key — <question> [default: a]`, an approval
+  with its Decision. A state file the parser refuses is still reported, and a parser that
+  cannot run is said, never a silent tree.
+- **Legacy tolerance**: a free-text bullet under `## Blocked on the human`, from before
+  the grammar, is read as it was written, with a warning — an RFC or a defect in flight
+  survives `update`. **`--strict`** refuses it.
+
+Nothing to hand-merge. The templates in `/rfc` and `/defect` write the new grammar;
+rewrite an in-flight escalation as an entry when you next touch it, and run
+`just state-check <slug> --strict` where a run should refuse a broken state file.
+
 ### Breaking — the L4 delegation board has a fixed format, and a referee merges phases
 
 At L4 a phase merges into `rfc/<slug>` through `just l4-merge`, on the verdict of

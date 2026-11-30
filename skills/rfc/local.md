@@ -8,16 +8,13 @@ the RFC, with the local decisions that matter copied into its description (`SKIL
 
 ## The file
 
-`<rfc-body>` from `SKILL.md`, followed by these sections:
+`<rfc-body>` from `SKILL.md` — its `## Blocked on the human` included — followed by
+these sections:
 
 ```markdown
 ## Assumptions
 
 - <question settled without asking> — <the answer taken, and why>
-
-## Blocked on the human
-
-- <what you need, from whom, and what stays blocked meanwhile>
 
 ## Revisions
 
@@ -27,7 +24,7 @@ the RFC, with the local decisions that matter copied into its description (`SKIL
 
 - <step or event>: <outcome, proof result> — `changed: <decision> — <why>` when a
   discovery changes a local decision; `human: <what and why>` when the human edited
-  the tree
+  the tree; an `answered:` line when an escalation is lifted
 ```
 
 ## A round
@@ -52,4 +49,7 @@ the authority: `l4-merge` re-judges and merges on that fresh verdict only. The f
 
 - `ready` is the `**Status**` line, changed and committed by the human. Its commit
   author is the record of who set it.
-- Escalate under `## Blocked on the human` — the section `just status` surfaces.
+- Escalate under `## Blocked on the human` — the section `just status` surfaces — one
+  entry per escalation (`SKILL.md` § 4, Escalate as an entry). When the human answers,
+  remove the entry and log the answer as its own bullet:
+  `- answered: E3 scope → a by <account>`.

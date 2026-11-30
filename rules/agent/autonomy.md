@@ -222,4 +222,7 @@ make bypass expensive and loud, not impossible. Wiring:
 **Declare every bypass.** No silent TODO, skipped test, placeholder, or stub.
 
 **Escalate in that tree's `.work/<slug>/rfc.md` or `defect.md` → `## Blocked on the human`** —
-what `just status` surfaces. Never in the review report.
+what `just status` surfaces. Never in the review report. One entry per escalation,
+`### E<n> — <class> · <subject>`, class `budget`, `scope`, `product`, or `approval` for a
+hard checkpoint; the skill's template gives its lines, and
+`.dev/kit/common/state-check.mjs` refuses one that breaks them.

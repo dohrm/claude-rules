@@ -39,7 +39,7 @@ Needs **just >= 1.27** (`import` landed in 1.18; the duplicate-override settings
 
 Node is not optional even in a pure Rust/Go/Python repo: `adr-check.mjs`,
 `docs-check.mjs`, `review-guard.mjs`, `worktree-status.mjs`, `diff-since.mjs`,
-`review-context.mjs`, `ocr-candidates.mjs`, `publish-summary.mjs`, `scope-report.mjs`, `l4.mjs`, `landed.mjs` and `work-stale.mjs` all run on it (that's the reason they're Node rather
+`review-context.mjs`, `ocr-candidates.mjs`, `publish-summary.mjs`, `state-check.mjs`, `scope-report.mjs`, `l4.mjs`, `landed.mjs` and `work-stale.mjs` all run on it (that's the reason they're Node rather
 than bash — see the parent `kit/README.md`), and `dup-check` / `rules-check`
 shell out to `npx`.
 
@@ -47,13 +47,13 @@ shell out to `npx`.
 
 | File | Holds |
 |---|---|
-| `common/gate.just` | `code-review`, `review-with`, `review-guard`, `mutate-from`, `mutate-mark`, `tree`, `tree-rm`, `status`, `work-prune`, `publish-summary`, `scope-report`, `l4-judge`, `l4-merge`, `l4_ci`, `dup-check`, `adr-check`, `adr-retired`, `docs-check`, `rules-check`, `ci-base`, `base`, `worktree_root` |
+| `common/gate.just` | `code-review`, `review-with`, `review-guard`, `mutate-from`, `mutate-mark`, `tree`, `tree-rm`, `status`, `work-prune`, `publish-summary`, `state-check`, `scope-report`, `l4-judge`, `l4-merge`, `l4_ci`, `dup-check`, `adr-check`, `adr-retired`, `docs-check`, `rules-check`, `ci-base`, `base`, `worktree_root` |
 | `rust/rust.just` · `ts/ts.just` · `go/go.just` · `python/python.just` | `<tech>-lint`, `<tech>-check`, and that tech's Tier-4 recipe |
 | `godot/godot.just` | `godot-lint`, `godot-check` (+ the three variables you must override) |
 | your `justfile` | the imports, `*_dir`, `check`, `mutate-diff`, `base` if the trunk is not `origin/main` |
 
 The scripts the recipes call (`adr-check.mjs`, `docs-check.mjs`, `review-guard.mjs`,
-`worktree-status.mjs`, `publish-summary.mjs`, `scope-report.mjs`, `l4.mjs`, `diff-since.mjs`, `review-context.mjs`,
+`worktree-status.mjs`, `publish-summary.mjs`, `state-check.mjs`, `scope-report.mjs`, `l4.mjs`, `diff-since.mjs`, `review-context.mjs`,
 `work-slug.mjs`, `landed.mjs`, `work-stale.mjs`, `ocr-candidates.mjs`, `review-prompt.md`) ship **in this directory** and are called
 from here. There is nothing to move into `scripts/`: gate and implementation are
 updated together, which is the whole reason they are not copied out.

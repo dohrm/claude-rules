@@ -149,6 +149,28 @@ merges phases on proof. An executor implements one phase on `phase/<slug>/<n>`, 
 own tree, at L3 at most, and merges nothing.
 _Avoid_: manager / worker
 
+**Escalation**:
+One question an agent cannot settle, written as an entry under `## Blocked on the
+human` of a state file (`### E<n> — <class> · <subject>`): class `budget`, `scope` or
+`product`, a three-line context, lettered options with one recommended, reversibility,
+the default. Self-contained — readable without the session that raised it — and
+parsed by `state-check`. Its id is never reused; once answered, it leaves and an
+`answered:` line records the choice and who made it.
+_Avoid_: blocker, open question (an open question belongs to an RFC's draft, not a stop)
+
+**Approval**:
+The escalation of a hard checkpoint — `ready`, a hold waiting on someone, an ADR
+status, a `**Stakes**` change, the L4 hand-back's merge — class `approval`: no
+options, one `Decision` and its `Evidence`.
+_Avoid_: sign-off, review (a review is a code-review pass)
+
+**L5 proxy**:
+The tool outside this repository that collects escalations across projects, answers
+the ones it is delegated and asks the human the rest (`docs/DIRECTION.md` § Autonomy
+ceiling). This repository owns only the interface it reads: the state files, through
+`state-check --json`.
+_Avoid_: L5 agent, manager (L5 is a level this repository does not implement)
+
 **Experience contract**:
 One screen or workflow for one actor profile under `docs/experience/`, indexed by
 `docs/EXPERIENCE.md`. Carries flow, invariants, recovery, freedom and evidence.
