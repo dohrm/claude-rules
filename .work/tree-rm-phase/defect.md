@@ -1,6 +1,6 @@
 # Bug — tree-rm refuses an L4 phase tree once its RFC was squash-merged
 
-- **Status**: diagnosed
+- **Status**: done
 - **Autonomy**: L3
 - **Repository**: https://github.com/dohrm/claude-rules
 - **Base branch**: main
