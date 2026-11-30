@@ -219,6 +219,7 @@ kit/
 │   ├── review-guard.mjs        # OPT-IN gate: a CRITICAL review blocks the push until a new one clears it
 │   ├── worktree-status.mjs     # OPT-IN report, never a gate: every worktree at a glance — `just status`
 │   ├── publish-summary.mjs     # OPT-IN report, never a gate: one RFC run's terminal state → SUMMARY.md
+│   ├── state-check.mjs         # the one parser of rfc.md / defect.md (`--json`); OPT-IN gate `just state-check <slug>`
 │   └── hooks/                  # OPT-IN harness layer: what git never gets to see — see its README
 │       ├── bash-guard.mjs      #   deny --no-verify/hooksPath/force-push-to-trunk; ask on writes to the gates
 │       ├── edit-guard.mjs      #   deny the report + .git/hooks/, ask the rest
