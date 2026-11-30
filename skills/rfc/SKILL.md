@@ -211,7 +211,7 @@ a gate bypass) and on a hold.
    the `changed:` lines, each hold with its check output, each phase's Tier 3
    `WARNINGS`, the divergences from the plan, and the RFC-wide scope report
    (`just base=origin/<Base branch> scope-report` on `rfc/<slug>`). Record it under
-   `## Blocked on the human` and stop. The human merges it.
+   `## Blocked on the human` as `approval · merge` and stop. The human merges it.
 
 **Briefed as an L4 executor**, you implement one phase and nothing else: never edit
 `rfc.md`, never merge, and never take the RFC. Your report is your PR's description,
@@ -222,8 +222,30 @@ escalate when it refuses instead of looking for another pass. A 🔴 marked
 adds a persisted event, a command, an aggregate state, a worker or a lease the RFC does
 not name is a scope escalation, not a fix, whatever the review says.
 
+**Escalate as an entry** under `## Blocked on the human`, one per question, readable
+without this session: the parser (`state-check`) injects the project and the RFC from
+the header, so the subject names the phase and step. The class is `budget`, `scope`
+(a spec gap included) or `product`; a hard checkpoint — `ready`, a hold that waits on
+someone, an ADR status, a `**Stakes**` change, the L4 hand-back — is an `approval`, with
+no options. An id is never reused: the next one is the highest open or answered id
+plus one. Once answered, the entry leaves and the answer is recorded — one line
+`answered: E<n> <class> → <choice> by <account>` where the mode file says.
+
+```markdown
+### E3 — scope · phase 2, step 1 — idempotency key
+- Question: Key uploads by content hash, or by a client-generated id?
+- Context: the RFC names no key; two clients may upload the same file.
+- Options: a) content hash (recommended); b) client-generated id
+- Reversible: no
+- Default: a
+
+### E4 — approval · merge
+- Decision: merge `rfc/upload-retries` into main
+- Evidence: the final report, in the `rfc/upload-retries` PR's description
+```
+
 **At a hold**, stop with the RFC still `implementing` and yours: record the hold and
-its check under `## Blocked on the human`. `/rfc implement` resumes it: run the
+its check under `## Blocked on the human`, as `approval · hold`. `/rfc implement` resumes it: run the
 hold's check first, and go on only if it passes — otherwise say so and stop again.
 A discovery that changes a local decision is recorded as `changed: <decision> —
 <why>`. One that changes the scope sends the RFC back to `draft`.
@@ -232,7 +254,7 @@ A discovery that changes a local decision is recorded as `changed: <decision> �
 executor's report), by its `**Model**` line: `budget:
 <finding> — <the model line, or none>` when the RFC already decides it, `spec-gap:
 <finding> — <what the RFC missed>` when it is `gap`. A spec gap is a hard checkpoint at
-every level: record it under `## Blocked on the human` and stop; once answered, write
+every level: record it under `## Blocked on the human` as a `scope` entry and stop; once answered, write
 the line into `## Model` or its `### Access`, then fix. The final report counts both: spec gaps per RFC are
 how `/rfc` is measured.
 
@@ -317,11 +339,20 @@ carry it onto the base branch; the last one takes it away. A round after the han
 
 ### Phase 2 — <name> → proof: `<…>`
 
-- [ ] <step> — …
+- [ ] <step> — touches `<…>` → proof: `<…>`
 
 ## Open questions
 
 - <question> — <who or what can answer it>
+
+## Blocked on the human
+
+<!-- Only while blocked. One entry per escalation, parsed by `state-check` (§ 4, Escalate as an entry):
+     ### E<n> — budget | scope | product · <phase, step — subject>
+     - Question / - Context (3 lines at most) / - Options (`a) … (recommended); b) …`) /
+     - Reversible (yes | no) / - Default
+     ### E<n> — approval · <ready | merge | hold | ADR-NNNN | stakes>
+     - Decision / - Evidence -->
 </rfc-body>
 
 ## Never

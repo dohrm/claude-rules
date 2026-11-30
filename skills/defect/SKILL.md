@@ -94,7 +94,12 @@ description carries the diagnosis, so the file never reaches the base branch
 
 ## Blocked on the human
 
-- <what you need, from whom, and what stays blocked meanwhile>
+<!-- Only while blocked. One entry per escalation, parsed by `state-check` (§ Escalate):
+     ### E<n> — budget | scope | product · <phase — subject>
+     - Question / - Context (3 lines at most) / - Options (`a) … (recommended); b) …`) /
+     - Reversible (yes | no) / - Default
+     ### E<n> — approval · <merge | …>
+     - Decision / - Evidence -->
 
 ## Log
 
@@ -160,6 +165,13 @@ when:
 - the fix touches an Accepted ADR, a public API, a schema or a migration;
 - the fix does not fit one reviewable PR;
 - the request turns out to be a change, not a restoration.
+
+Each escalation is one entry, readable without this session: a heading
+`### E<n> — <class> · <subject>` — class `product` for a contested or missing expected
+behavior, `scope` for every other reason above — then
+`- Question:`, `- Context:` (3 lines at most), `- Options:` (lettered, exactly one
+`(recommended)`), `- Reversible: yes | no` and `- Default:`. An id is never reused. Once
+answered, the entry leaves and `## Log` gets `- answered: E<n> <class> → <choice> by <account>`.
 
 `defect.md` is then the input of the RFC. Where `/rfc` is not installed, say so in the hand-back.
 
