@@ -132,6 +132,81 @@ test('tree-rm: a squash-merged tree goes with its local and remote branch; a rem
     })
   })
 
+/** The L4 shape (rules/agent/autonomy.md § L4): phases merged with --no-ff into
+ *  `rfc/x`, which is then squash-merged into main. `phase/x/3` never reached `rfc/x`. */
+function l4(dir) {
+  git(dir, 'init', '-q', '-b', 'main', '.')
+  commit(dir, 'CHANGELOG.md', '# Changelog\n\nold\n')
+  git(dir, 'checkout', '-q', '-b', 'rfc/x')
+  commit(dir, '.work/x/rfc.md', '# RFC — x\n')
+  for (const n of [1, 2]) {
+    git(dir, 'checkout', '-q', '-b', `phase/x/${n}`, 'rfc/x')
+    commit(dir, `p${n}.txt`, `${n}\n`)
+    git(dir, 'checkout', '-q', 'rfc/x'); git(dir, 'merge', '-q', '--no-ff', '-m', `merge phase ${n}`, `phase/x/${n}`)
+  }
+  git(dir, 'checkout', '-q', '-b', 'phase/x/3', 'rfc/x'); commit(dir, 'p3.txt', '3\n')
+  git(dir, 'checkout', '-q', 'rfc/x'); git(dir, 'rm', '-rq', '.work/x'); git(dir, 'commit', '-qm', 'remove state')
+  git(dir, 'checkout', '-q', 'main')
+  commit(dir, 'b.txt', 'b\n')
+  git(dir, 'merge', '-q', '--squash', 'rfc/x'); git(dir, 'commit', '-qm', 'x (#9)')
+}
+
+/** An L4 repo wired with the kit's tree recipes, and `just` run in it. */
+function l4Kit(dir) {
+  const work = join(dir, 'repo'); mkdirSync(work)
+  l4(work)
+  for (const f of ['gate.just', 'landed.mjs']) write(work, `.dev/kit/common/${f}`, readFileSync(join(KIT, f), 'utf8'))
+  write(work, 'justfile', 'set allow-duplicate-recipes := true\nset allow-duplicate-variables := true\n'
+    + "import '.dev/kit/common/gate.just'\nbase := \"main\"\n")
+  write(work, '.gitignore', '.dev/\njustfile\n'); git(work, 'add', '-A'); git(work, 'commit', '-qm', 'ignore')
+  const just = (...a) => spawnSync('just', a, { cwd: work, encoding: 'utf8', env: { ...process.env, CR_WORKTREES: join(dir, 'trees') } })
+  const has = (b) => spawnSync('git', ['rev-parse', '--verify', '--quiet', b], { cwd: work }).status === 0
+  return { work, just, has }
+}
+
+test('landed: an L4 phase merged into its rfc branch has landed once that branch is squash-merged', () => {
+  withTmpRepo((dir) => {
+    l4(dir)
+    assert.equal(landed(dir, 'rfc/x', 'main'), 0, 'the integration branch: a squash')
+    assert.equal(landed(dir, 'phase/x/1', 'main'), 0, 'a phase merged into rfc/x landed with it')
+    assert.equal(landed(dir, 'phase/x/2', 'main'), 0)
+    assert.equal(landed(dir, 'phase/x/3', 'main'), 1, 'a phase that never reached rfc/x has not')
+  })
+})
+
+test('tree-rm: removing the integration tree takes its landed phase trees with it',
+  { skip: JUST.error ? 'just not installed' : false }, () => {
+    withTmpRepo((dir) => {
+      const { work, just, has } = l4Kit(dir)
+      git(work, 'branch', '-D', 'phase/x/3')
+      const trees = ['x', 'x-p1', 'x-p2'].map((slug, i) => just('tree', slug, i ? `phase/x/${i}` : 'rfc/x').stdout.trim())
+
+      // A phase alone, while its rfc branch is still there.
+      const p1 = just('tree-rm', 'x-p1')
+      assert.equal(p1.status, 0, p1.stderr)
+      assert.ok(!existsSync(trees[1]) && !has('phase/x/1'))
+
+      // The integration tree: the remaining phase tree goes with it, in one act.
+      const all = just('tree-rm', 'x')
+      assert.equal(all.status, 0, all.stderr)
+      for (const t of trees) assert.ok(!existsSync(t), `${t} is gone`)
+      for (const b of ['rfc/x', 'phase/x/2']) assert.ok(!has(b), `${b} is gone`)
+    })
+  })
+
+test('tree-rm: a phase tree that cannot go keeps its integration tree',
+  { skip: JUST.error ? 'just not installed' : false }, () => {
+    withTmpRepo((dir) => {
+      const { just, has } = l4Kit(dir)
+      const x = just('tree', 'x', 'rfc/x').stdout.trim()
+      const p2 = just('tree', 'x-p2', 'phase/x/2').stdout.trim()
+      write(p2, 'scratch.txt', 'uncommitted\n')
+      const r = just('tree-rm', 'x')
+      assert.notEqual(r.status, 0, 'rfc/x is what proves the phase landed: it stays while the phase does')
+      assert.ok(existsSync(x) && existsSync(p2) && has('rfc/x') && has('phase/x/2'))
+    })
+  })
+
 test('work-stale: marker-only directories of no branch are pruned, everything else is kept', () => {
   withTmpRepo((dir) => {
     repo(dir)

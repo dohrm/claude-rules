@@ -461,7 +461,9 @@ tree slug branch="":
 # "Merged" is measured against `{{base}}`, the same trunk every other gate here
 # measures against, by `landed.mjs`: an ancestor, or a squash merge recognised by its
 # patch-id (a squash is never an ancestor, and `branch -d` would refuse it — hence
-# `-D`, after the check). A `base` that does not resolve (no remote fetched yet) fails
+# `-D`, after the check), or an L4 phase whose `rfc/<slug>` landed. That integration
+# branch is the phases' only proof, so `tree-rm` on it removes their trees first and
+# stays whole if one cannot go. A `base` that does not resolve (no remote fetched yet) fails
 # CLOSED: unproven is not the same as merged.
 #
 # The remote branch goes too, only when it is the branch's OWN upstream — same name —
@@ -487,6 +489,22 @@ tree-rm slug:
     if ! node {{kit}}/landed.mjs "$branch" {{quote(base)}}; then
         printf '%s is not merged into {{base}} — nothing removed. Merge it, or discard it by hand.\n' "$branch" >&2; exit 2
     fi
+    # An integration branch `rfc/<s>` is what proves its L4 phases landed (landed.mjs):
+    # its phase trees go first, each through this recipe, and any refusal keeps it.
+    case "$branch" in rfc/*)
+        # Physical paths: git lists a worktree resolved (macOS /var is /private/var).
+        root=$(cd "{{worktree_root}}/$repo" && pwd -P)
+        git worktree list --porcelain | awk -v p="refs/heads/phase/${branch#rfc/}/" \
+            '/^worktree /{w=substr($0,10)} /^branch /{if (index(substr($0,8),p)==1) print w}' |
+        while IFS= read -r phase; do
+            if [ "$(cd "$(dirname "$phase")" && pwd -P)" != "$root" ]; then
+                printf 'phase tree %s is outside %s — remove it by hand first; nothing removed.\n' "$phase" "{{worktree_root}}/$repo" >&2; exit 2
+            fi
+            {{just_executable()}} --justfile {{quote(justfile())}} --working-directory {{quote(justfile_directory())}} \
+                base={{quote(base)}} tree-rm "$(basename "$phase")" \
+                || { printf '%s stays: phase tree %s could not go.\n' "$branch" "$phase" >&2; exit 2; }
+        done
+    esac
     tip=$(git rev-parse "$branch")
     remote=$(git config "branch.$branch.remote" || true)
     upstream=$(git config "branch.$branch.merge" || true)
