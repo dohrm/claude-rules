@@ -62,6 +62,70 @@ current install picks up a new release with `/update`: it runs `update`, diffs t
 installed `.dev/kit/CHANGELOG.md` for what is new, and stops on each hand merge or
 stricter gate for a yes.
 
+### From a ready RFC to the merge
+
+The **supervisor** is the role the rules call "the human": it holds the hard
+checkpoints, reads the escalations and merges. The harness only defines how the
+supervisor is reached — the escalation entries `state-check --json` reads — and
+does not care who answers them.
+
+```mermaid
+flowchart TB
+  subgraph SUP["Supervision"]
+    direction LR
+    S(["Supervisor"])
+    subgraph RFC["RFC · .work/slug/rfc.md or a ticket"]
+      BOARD["Delegation board<br/>what is delegated · caps"]
+      Q["Blocked on the human<br/>E-n · budget · scope · product · approval"]
+    end
+    O["Orchestrator · L4<br/>sole writer of rfc.md · ODD check<br/>l4-judge · l4-merge"]
+  end
+  subgraph COD["Coding · executor in phase/slug/n · L3 at most · merges nothing"]
+    direction LR
+    C["code + tests"] --> K["just check<br/>T1-2"] --> R["just code-review<br/>T3, once per phase"] --> G["review-guard<br/>pre-push, no LLM"]
+    K -- red --> C
+    R -- CRITICAL --> C
+  end
+  subgraph FORGE["Forge · Gitea / GitHub"]
+    ISS["Issue = RFC<br/>ticket mode"]
+    PRP["PR phase/slug/n → rfc/slug"]
+    CI["CI · the same just recipes<br/>just check: witness<br/>mutate-diff: T4 gate · ci-ok"]
+    PRF["PR rfc/slug → base<br/>final report"]
+  end
+  S -- "writes, keeps" --> BOARD
+  Q -- "escalation · state-check --json" --> S
+  S -- "answered: E-n → choice, by account" --> Q
+  RFC -- "ready, set by an account ≠ the agent's" --> O
+  RFC -. "ticket mode" .- ISS
+  O -- "brief: RFC path + phase + level + review_cap" --> C
+  COD -- "escalation, in the PR description" --> O
+  G -- push --> PRP
+  PRP --> CI
+  CI -- "facts: check · review · CI · scope → l4-judge" --> O
+  O -- "l4-merge, if the board delegates it" --> PRP
+  O -- "escalation or approval" --> Q
+  O -- hand-back --> PRF
+  PRF -- "spec gaps · changed: · WARNINGS" --> S
+  S -- merges --> PRF
+```
+
+The frontier is the boundary between **Supervision** and **Coding**. Only a brief
+crosses it downwards; upwards cross only artifacts, judged again rather than
+believed:
+
+| Crosses | Artifact | Guard |
+|---|---|---|
+| ↓ | brief: the RFC's path, the phase, the level (L3 at most), `review_cap` | the RFC itself, never a summary of it |
+| ↑ | phase PR, the executor's report in its description | a claim: `l4-judge` re-judges the HEAD |
+| ↑ | facts: `just check`, the review report, CI, the scope report | `l4-judge` exits 0 merge · 1 reject · 3 escalate · 4 wait |
+| ↑ | escalation `budget` · `scope` · `product` | a `spec-gap` always reaches the supervisor |
+| ↓ | re-brief after a reject | `review_cap` = passes spent + the board's cap, never reset |
+
+At L1–L3 there is no orchestrator and no `rfc/slug`: one agent holds the RFC and
+codes, each phase is one PR into the base branch, and the frontier runs between that
+agent and the supervisor. Branch protection requiring `ci-ok` is the authority;
+host hooks are defence in depth (`docs/DIRECTION.md`).
+
 ### Frontend exploration and retained experiences
 
 The toolkit is shared across a portal; journeys are scoped to **one screen or
