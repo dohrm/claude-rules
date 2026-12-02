@@ -85,7 +85,7 @@ review_paths   := review_exclude + " " + review_secrets
 #
 # `work_slug` is the directory under `.work/` — empty means: the `.work/*/rfc.md` (or `defect.md`) whose
 # `**Branch**` header is the current branch (`/rfc` writes it per phase), else the branch
-# name (`work-slug.mjs`). Set it to a `/loop-setup` slug to park the marker next to its
+# name (`work-slug.mjs`). Set it to another slug to park the marker next to that
 # state file.
 work_slug   := ""
 incremental := "1"
@@ -461,7 +461,9 @@ tree slug branch="":
 # "Merged" is measured against `{{base}}`, the same trunk every other gate here
 # measures against, by `landed.mjs`: an ancestor, or a squash merge recognised by its
 # patch-id (a squash is never an ancestor, and `branch -d` would refuse it — hence
-# `-D`, after the check). A `base` that does not resolve (no remote fetched yet) fails
+# `-D`, after the check), or an L4 phase whose `rfc/<slug>` landed. That integration
+# branch is the phases' only proof, so `tree-rm` on it removes their trees first and
+# stays whole if one cannot go. A `base` that does not resolve (no remote fetched yet) fails
 # CLOSED: unproven is not the same as merged.
 #
 # The remote branch goes too, only when it is the branch's OWN upstream — same name —
@@ -487,6 +489,22 @@ tree-rm slug:
     if ! node {{kit}}/landed.mjs "$branch" {{quote(base)}}; then
         printf '%s is not merged into {{base}} — nothing removed. Merge it, or discard it by hand.\n' "$branch" >&2; exit 2
     fi
+    # An integration branch `rfc/<s>` is what proves its L4 phases landed (landed.mjs):
+    # its phase trees go first, each through this recipe, and any refusal keeps it.
+    case "$branch" in rfc/*)
+        # Physical paths: git lists a worktree resolved (macOS /var is /private/var).
+        root=$(cd "{{worktree_root}}/$repo" && pwd -P)
+        git worktree list --porcelain | awk -v p="refs/heads/phase/${branch#rfc/}/" \
+            '/^worktree /{w=substr($0,10)} /^branch /{if (index(substr($0,8),p)==1) print w}' |
+        while IFS= read -r phase; do
+            if [ "$(cd "$(dirname "$phase")" && pwd -P)" != "$root" ]; then
+                printf 'phase tree %s is outside %s — remove it by hand first; nothing removed.\n' "$phase" "{{worktree_root}}/$repo" >&2; exit 2
+            fi
+            {{just_executable()}} --justfile {{quote(justfile())}} --working-directory {{quote(justfile_directory())}} \
+                base={{quote(base)}} tree-rm "$(basename "$phase")" \
+                || { printf '%s stays: phase tree %s could not go.\n' "$branch" "$phase" >&2; exit 2; }
+        done
+    esac
     tip=$(git rev-parse "$branch")
     remote=$(git config "branch.$branch.remote" || true)
     upstream=$(git config "branch.$branch.merge" || true)
@@ -525,21 +543,43 @@ work-prune:
     node {{kit}}/work-stale.mjs --prune {{base}}
 
 # ── Run summaries (opt-in) ──────────────────────────────────────────────────
-# The per-loop counterpart to `just status`: that one is read-only across every
-# worktree at a glance, this one is one worktree, once, at the moment a
-# `/loop-setup` or `/rfc` run stops — objective met, blocked, or cap/budget exhausted
-# (the setup skills' completion/escalation outcomes, mapped straight onto the
-# three statuses below). Reads `.work/<slug>/loop.md`
-# (else `rfc.md`) plus what only git knows — branch, commits
+# The per-run counterpart to `just status`: that one is read-only across every
+# worktree at a glance, this one is one worktree, once, at the moment an
+# `/rfc` run stops — objective met, blocked, or cap/budget exhausted
+# (its completion/escalation outcomes, mapped straight onto the
+# three statuses below). Reads `.work/<slug>/rfc.md`
+# plus what only git knows — branch, commits
 # ahead of `{{base}}`, a one-line diffstat, the scope report below — into
 # `.work/<slug>/SUMMARY.md`, so
-# catching up on a parallel loop means one short file, not the whole state file
+# catching up on a parallel run means one short file, not the whole state file
 # and its `## Log`. Report, not a gate: always exits 0 once there is something
 # to summarize — `status` is validated here AND inside the script, because a
 # test calls the script directly, past this guard.
 publish-summary slug status base=base:
     case '{{status}}' in COMPLETED|BLOCKED|BUDGET_EXHAUSTED) ;; *) echo "unknown status: {{status}}" >&2; exit 2 ;; esac
     node {{kit}}/publish-summary.mjs {{slug}} {{status}} {{base}}
+
+# ── State files (opt-in, never in `check` by default) ───────────────────────
+# `just state-check <slug>` parses `.work/<slug>/defect.md` and `rfc.md` — header,
+# Steps, the escalation entries under `## Blocked on the human`, the `answered:` lines —
+# with `state-check.mjs`, the one parser `status` and `publish-summary` read through
+# (rules/agent/autonomy.md, Escalate). Exit 1 names each violation with its line. A
+# free-text escalation from before the grammar is a warning; `--strict` refuses it:
+# `just state-check <slug> --strict`. `--json` prints the parse (schema `state/v1`).
+# A ticket RFC's body lives on the tracker, so pipe it:
+#   gh issue view <n> --json body -q .body | node {{kit}}/state-check.mjs --kind rfc -
+# A shebang recipe because it loops over the files it finds. Needs a POSIX shell.
+state-check slug *flags:
+    #!/usr/bin/env sh
+    set -u
+    found=0 rc=0
+    for f in .work/{{slug}}/defect.md .work/{{slug}}/rfc.md; do
+        [ -f "$f" ] || continue
+        found=1
+        node {{kit}}/state-check.mjs {{flags}} "$f" || { s=$?; [ "$s" -gt "$rc" ] && rc=$s; }
+    done
+    [ "$found" = 1 ] || { echo "state-check: no defect.md or rfc.md under .work/{{slug}}/" >&2; exit 2; }
+    exit "$rc"
 
 # ── Scope report (indicator, never a gate) ──────────────────────────────────
 # Per package — the nearest manifest below the root, else the top-level directory —
@@ -552,6 +592,33 @@ publish-summary slug status base=base:
 # At L4: `just base=origin/rfc/<slug> scope-report` (skills/rfc § L4).
 scope-report:
     @node {{kit}}/scope-report.mjs --slug {{quote(work_slug)}} {{quote(base)}}
+
+# ── L4 referee (rules/agent/autonomy.md § L4) ────────────────────────────────
+# Run from the integration tree, on `rfc/<slug>`. `l4-judge` reads the facts of phase
+# <n> — `just check` in its tree, its review report, CI, the scope report — prints one
+# line and exits 0 merge, 1 reject, 3 escalate, 4 wait (CI running, or `origin` not
+# holding the judged HEAD), 2 usage; every verdict is appended to
+# `.work/<slug>/l4.jsonl` and committed. The RFC, board and journal are read from the
+# committed HEAD; a `.work/<slug>/` that differs from it is refused (exit 2). `justify`
+# clears overflow packages, one `<package>=<text>` per line, each text equal to one
+# whole `changed:` entry or `## Assumptions` bullet of the RFC. `l4-merge` (same
+# arguments) requires `phase-merge` on the board,
+# re-runs the judge and merges the exact sha only on that fresh `merge` verdict, then
+# pushes; any other verdict exits with its code. The journal is a record, never read
+# back as a verdict.
+#
+# `l4_ci` is the CI state of a branch, run with the branch as its last argument: exit 0
+# green, 8 still running (`gh pr checks`' "pending"), anything else red. Every check,
+# not only required ones: `--required` reports red on a branch that has none. Empty
+# means Tier 4 is not wired: the journal records it as declared, never as green.
+# Override it for another forge.
+l4_ci := "gh pr checks"
+
+l4-judge n justify="":
+    node {{kit}}/l4.mjs judge {{quote(n)}} --slug {{quote(work_slug)}} --ci {{quote(l4_ci)}} --justify {{quote(justify)}}
+
+l4-merge n justify="":
+    node {{kit}}/l4.mjs merge {{quote(n)}} --slug {{quote(work_slug)}} --ci {{quote(l4_ci)}} --justify {{quote(justify)}}
 
 # ── CI: the base a gate job compares against ─────────────────────────────────
 # `<tech>-check` audits only when its lock changed against `base` (rules/cicd/pipeline.md),

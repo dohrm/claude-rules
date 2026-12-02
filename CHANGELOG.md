@@ -27,6 +27,119 @@ merges and the repo's own changes; the copies stay committed and one click away.
 - Malformed `# claude-rules:start`/`end` markers, or a `.gitattributes` that is not a
   regular file, stop `add`, `update` and `remove` before anything is written.
 
+### Added — typed state files: one parser, structured escalations
+
+`rfc.md` (or the RFC ticket body) and `defect.md` have a grammar for their machine-read
+parts, and **`kit/common/state-check.mjs`** is its one parser: a machine — `just status`,
+`just publish-summary`, an L5 proxy outside the repo — reads the state without an LLM.
+The prose sections (Request, Goal, Scope, Model, the reasons of local decisions) stay prose.
+
+- **An escalation is an entry** under `## Blocked on the human`, one per question:
+
+  ```markdown
+  ### E3 — scope · phase 2, step 1 — idempotency key
+  - Question: Key uploads by content hash, or by a client-generated id?
+  - Context: the RFC names no key; two clients may upload the same file.
+  - Options: a) content hash (recommended); b) client-generated id
+  - Reversible: no
+  - Default: a
+  ```
+
+  Classes `budget | scope | product | approval`; a spec gap is `scope`, a hard
+  checkpoint (`ready`, a hold waiting on someone, an ADR status, a `**Stakes**` change,
+  the L4 hand-back) is an `approval` with `- Decision:` and `- Evidence:`. An id is never
+  reused. Once answered the entry leaves for one line,
+  `answered: E<n> <class> → <choice> by <account>` — under `## Log`, or in a 🤖 comment
+  for a ticket RFC (`state-check --answers -` reads it from any text).
+- **`node state-check.mjs [--json] [--strict] [--kind rfc|defect] <path | ->`**: exit 0
+  parsed, 1 a violation (each named with its line), 2 usage. `--json` carries
+  `"schema": "state/v1"` and prints the whole parse even on exit 1. It also refuses a
+  `Status` outside the kind's enum and a step without `proof:` (a `⏸` hold carries
+  `check:`).
+- **`just state-check <slug>`** runs it on `.work/<slug>/defect.md` and `rfc.md`. Opt-in,
+  never in `check` by default.
+- **`just status` and `just publish-summary` read through it**: one line per escalation,
+  `E3 scope · phase 2, step 1 — idempotency key — <question> [default: a]`, an approval
+  with its Decision. A state file the parser refuses is still reported, and a parser that
+  cannot run is said, never a silent tree.
+- **Legacy tolerance**: a free-text bullet under `## Blocked on the human`, from before
+  the grammar, is read as it was written, with a warning — an RFC or a defect in flight
+  survives `update`. **`--strict`** refuses it.
+
+Nothing to hand-merge. The templates in `/rfc` and `/defect` write the new grammar;
+rewrite an in-flight escalation as an entry when you next touch it, and run
+`just state-check <slug> --strict` where a run should refuse a broken state file.
+
+### Breaking — the L4 delegation board has a fixed format, and a referee merges phases
+
+At L4 a phase merges into `rfc/<slug>` through `just l4-merge`, on the verdict of
+`just l4-judge` — no longer on an agent applying the merge paragraph of
+`agent/autonomy.md`. What L4 may delegate is unchanged.
+
+- **`kit/common/l4.mjs`**, recipes `l4-judge n [justify]` and `l4-merge n [justify]`,
+  variable `l4_ci` (default `gh pr checks`; empty = Tier 4 not wired,
+  recorded as declared). `l4-merge` re-runs the judge on the phase HEAD and merges only
+  on that fresh verdict. Verdicts are recorded in `.work/<slug>/l4.jsonl`, committed on
+  `rfc/<slug>` — a record (rejected rounds, one per distinct sha; each merge's
+  WARNINGS), never the authority. The RFC, board and journal are read from the committed
+  HEAD; a `.work/<slug>/` that differs from it is refused. A ticket RFC's board is
+  pinned in its committed pointer, never read from the ticket cache. An overflow justification
+  must equal one whole `changed:` entry or `## Assumptions` bullet. `origin` not
+  holding the judged HEAD is `wait`, not `reject`.
+- **The board is parsed.** Four `- Key: value` lines; one that does not parse makes
+  `judge` and `merge` exit 3 and name it:
+
+  ```markdown
+  - Delegated: phase-merge, hold-command, changed-decision
+  - Executors: claude · <model> | codex · <model>
+  - Caps: budget=<n> minutes; review-passes=3; rejected-rounds=2
+  - Pass envelope: 0
+  ```
+
+- **`scope-report.mjs --json`**; `review-guard.mjs` exports `readVerdict` and only
+  exits when run as a script.
+- **Guards**: `bash-guard` asks on a forge merge (`gh pr merge`, `glab mr merge`,
+  `tea pulls merge`); both guards ask on a write to `l4.mjs`. Neither stops a hand
+  `git merge` of a phase or a hand-written journal line — `l4-merge` never trusts either.
+
+Hand-merge:
+
+- **An L4 ticket RFC in flight**: its orchestrator copies the ticket's `## Delegation
+  board` into `.work/<slug>/rfc.md` and commits it before the next judge — without it,
+  the RFC delegates nothing.
+- **An L4 RFC in flight** with a free-form board: its orchestrator rewrites the four
+  lines above before the next judge — `Delegated` from `phase-merge`, `hold-command`,
+  `changed-decision` (or `none`); agents from `claude`, `codex`, `cursor`, `opencode`;
+  `budget` in `minutes` or `tokens`. The referee does not guess.
+- A repo on another forge than GitHub: set `l4_ci` in the root justfile (exit 0 green,
+  8 running, anything else red), or `l4_ci := ""`.
+
+### Breaking — `/loop-setup` is removed
+
+`/rfc` is the only execution path ([ADR-0011](docs/adr/0011-rfc-only-path-no-loop.md)):
+a repeated chore with a measurable end is an RFC whose stopping condition is that
+command. The skill had no user left, and its accepted audit finding (a done-command
+neither frozen nor run first) would have been fixed in an asset nobody runs.
+
+- **The `loop-setup` profile is retired.** `update` drops it from the lock and says
+  why; the installed `.claude/skills/loop-setup/` is purged.
+- **`.work/<slug>/loop.md` is no longer read.** `just status` does not report it,
+  `just publish-summary` refuses a slug without an `rfc.md`, and no kit command
+  deletes it.
+- **`just publish-summary` reads `rfc.md` only.** `SUMMARY.md` loses its
+  `## Guardrails` section (an iteration cap and a token budget only a `loop.md` had);
+  `## Remaining work` counts the RFC's `## Steps`.
+- **`agent/autonomy.md`** no longer mentions a loop's caps: the state files are
+  `rfc.md` and `defect.md`.
+
+Hand-merge:
+
+- A `just publish-summary` caller (a script, a prompt) that pointed at a loop slug:
+  point it at an RFC slug, or drop the call.
+- A `loop.md` in flight: finish it by hand, or rewrite it as an RFC
+  (`/rfc`, its stopping condition the loop's done-command). Delete the file in a
+  commit once it is over.
+
 ### Added — Codex receives path-scoped rules through an opt-in hook
 
 Codex read `.agents/rules/` only because `AGENTS.md` asked it to: a rule reached the

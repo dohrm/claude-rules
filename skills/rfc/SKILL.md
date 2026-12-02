@@ -1,6 +1,6 @@
 ---
 name: rfc
-description: "Frame ONE request for change as an iterated RFC — the whole request, decomposed into phases and steps with proofs, local decisions, holds, stopping condition — then implement it to the end once the human marks it ready. Kept in `.work/` (local) or on a ticket in the project's tracker. Use on /rfc, \"write an RFC\", \"build this capability\", \"let's iterate on this feature then build it\", or a ticket event. The only path from a framed feature to execution; repeated chores are /loop-setup."
+description: "Frame ONE request for change as an iterated RFC — the whole request, decomposed into phases and steps with proofs, local decisions, holds, stopping condition — then implement it to the end once the human marks it ready. Kept in `.work/` (local) or on a ticket in the project's tracker. Use on /rfc, \"write an RFC\", \"build this capability\", \"let's iterate on this feature then build it\", or a ticket event. The only path from a framed change to execution, a repeated chore with a measurable end included."
 ---
 
 You and the human engineer **one request for change** in one document, round after
@@ -179,6 +179,7 @@ a gate bypass) and on a hold.
    rewrite `**Autonomy**` to L3, log `dropped to L3: <why>`, and run as L3.
 2. **Open and push the integration branch** `rfc/<slug>` from `**Base branch**`, in
    your tree, and write it into `**Branch**`. Only you write the RFC, and only there.
+   A ticket RFC: pin its `## Delegation board` in the pointer (`ticket.md`).
    Push each of your RFC commits.
 3. **Give each phase to an executor** the board lists, on `phase/<slug>/<n>` in its own
    tree. Pull `rfc/<slug>` first, then cut the tree from yours
@@ -188,13 +189,15 @@ a gate bypass) and on a hold.
    (`just base=origin/rfc/<slug> review_cap=<n> code-review`), and this clause. The executor opens its PR against
    `rfc/<slug>` and puts its report in the description. To run phases in parallel,
    first write the dependency graph you rely on under `## Log`.
-4. **Judge the artifacts.** Re-run `just check` on the phase branch, read the diff and
-   the review report, wait for CI. Run `just base=origin/rfc/<slug> scope-report` on
-   the phase branch: log each package it marks as overflow with the `changed:` or
-   `## Assumptions` line that justifies it, else reject the phase or escalate. If the
-   board delegates phase merges, merge on the condition of `agent/autonomy.md` § L4
-   and log the review's `WARNINGS` with the merge. Otherwise stop as at L3. A rejected
-   phase goes back to its executor, up to the board's cap, re-briefed with
+4. **Judge with the referee**, from your tree: `just l4-judge <n>` reads the phase's
+   facts (`just check` in its tree, the review report, CI, the scope report) and exits
+   0 `merge`, 1 `reject`, 3 `escalate`, 4 `wait`. Clear an overflow package with
+   `just l4-judge <n> '<package>=<text>'`, the text equal to one whole `changed:` entry
+   or `## Assumptions` bullet. The referee reads the committed RFC: commit
+   `.work/<slug>/` first. On `merge`, `just l4-merge <n>` (same justifications) judges
+   again and merges on that fresh verdict alone, if the board delegates phase merges;
+   otherwise stop as at L3. On `escalate`, escalate. A rejected
+   phase goes back to its executor, re-briefed with
    `review_cap` = the passes already spent plus the board's cap: a branch's count
    never resets. An executor stopped at its cap is re-briefed from the board's pass
    envelope, without the human, only when every open 🔴 is `budget:` (below); log
@@ -208,7 +211,7 @@ a gate bypass) and on a hold.
    the `changed:` lines, each hold with its check output, each phase's Tier 3
    `WARNINGS`, the divergences from the plan, and the RFC-wide scope report
    (`just base=origin/<Base branch> scope-report` on `rfc/<slug>`). Record it under
-   `## Blocked on the human` and stop. The human merges it.
+   `## Blocked on the human` as `approval · merge` and stop. The human merges it.
 
 **Briefed as an L4 executor**, you implement one phase and nothing else: never edit
 `rfc.md`, never merge, and never take the RFC. Your report is your PR's description,
@@ -219,8 +222,30 @@ escalate when it refuses instead of looking for another pass. A 🔴 marked
 adds a persisted event, a command, an aggregate state, a worker or a lease the RFC does
 not name is a scope escalation, not a fix, whatever the review says.
 
+**Escalate as an entry** under `## Blocked on the human`, one per question, readable
+without this session: the parser (`state-check`) injects the project and the RFC from
+the header, so the subject names the phase and step. The class is `budget`, `scope`
+(a spec gap included) or `product`; a hard checkpoint — `ready`, a hold that waits on
+someone, an ADR status, a `**Stakes**` change, the L4 hand-back — is an `approval`, with
+no options. An id is never reused: the next one is the highest open or answered id
+plus one. Once answered, the entry leaves and the answer is recorded — one line
+`answered: E<n> <class> → <choice> by <account>` where the mode file says.
+
+```markdown
+### E3 — scope · phase 2, step 1 — idempotency key
+- Question: Key uploads by content hash, or by a client-generated id?
+- Context: the RFC names no key; two clients may upload the same file.
+- Options: a) content hash (recommended); b) client-generated id
+- Reversible: no
+- Default: a
+
+### E4 — approval · merge
+- Decision: merge `rfc/upload-retries` into main
+- Evidence: the final report, in the `rfc/upload-retries` PR's description
+```
+
 **At a hold**, stop with the RFC still `implementing` and yours: record the hold and
-its check under `## Blocked on the human`. `/rfc implement` resumes it: run the
+its check under `## Blocked on the human`, as `approval · hold`. `/rfc implement` resumes it: run the
 hold's check first, and go on only if it passes — otherwise say so and stop again.
 A discovery that changes a local decision is recorded as `changed: <decision> —
 <why>`. One that changes the scope sends the RFC back to `draft`.
@@ -229,7 +254,7 @@ A discovery that changes a local decision is recorded as `changed: <decision> �
 executor's report), by its `**Model**` line: `budget:
 <finding> — <the model line, or none>` when the RFC already decides it, `spec-gap:
 <finding> — <what the RFC missed>` when it is `gap`. A spec gap is a hard checkpoint at
-every level: record it under `## Blocked on the human` and stop; once answered, write
+every level: record it under `## Blocked on the human` as a `scope` entry and stop; once answered, write
 the line into `## Model` or its `### Access`, then fix. The final report counts both: spec gaps per RFC are
 how `/rfc` is measured.
 
@@ -293,12 +318,15 @@ carry it onto the base branch; the last one takes it away. A round after the han
 
 ## Delegation board
 
-<!-- L4 only. Absent, or a list left empty, means L3. -->
+<!-- L4 only. Absent, or `Delegated: none`, means L3. `just l4-judge` parses these four
+     lines and refuses one it cannot read: Delegated from phase-merge, hold-command,
+     changed-decision; agent one of claude, codex, cursor, opencode; budget in minutes
+     or tokens; every cap required; Pass envelope absent is 0. -->
 
-- Delegated: <phase merges into `rfc/<slug>` | holds with a command | `changed:` decisions>
-- Executors: <coding agent · model, one per line>
-- Caps: <token or wall-time budget per executor>; <review passes per phase, default 3>; <rejected rounds per phase> — all three required
-- Pass envelope: <extra review passes for the whole RFC, spent only on findings the model decides; absent is 0>
+- Delegated: phase-merge, hold-command, changed-decision
+- Executors: claude · <model> | codex · <model>
+- Caps: budget=<n> minutes; review-passes=3; rejected-rounds=2
+- Pass envelope: 0
 
 ## Steps
 
@@ -311,11 +339,20 @@ carry it onto the base branch; the last one takes it away. A round after the han
 
 ### Phase 2 — <name> → proof: `<…>`
 
-- [ ] <step> — …
+- [ ] <step> — touches `<…>` → proof: `<…>`
 
 ## Open questions
 
 - <question> — <who or what can answer it>
+
+## Blocked on the human
+
+<!-- Only while blocked. One entry per escalation, parsed by `state-check` (§ 4, Escalate as an entry):
+     ### E<n> — budget | scope | product · <phase, step — subject>
+     - Question / - Context (3 lines at most) / - Options (`a) … (recommended); b) …`) /
+     - Reversible (yes | no) / - Default
+     ### E<n> — approval · <ready | merge | hold | ADR-NNNN | stakes>
+     - Decision / - Evidence -->
 </rfc-body>
 
 ## Never

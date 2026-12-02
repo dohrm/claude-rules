@@ -62,6 +62,70 @@ current install picks up a new release with `/update`: it runs `update`, diffs t
 installed `.dev/kit/CHANGELOG.md` for what is new, and stops on each hand merge or
 stricter gate for a yes.
 
+### From a ready RFC to the merge
+
+The **supervisor** is the role the rules call "the human": it holds the hard
+checkpoints, reads the escalations and merges. The harness only defines how the
+supervisor is reached — the escalation entries `state-check --json` reads — and
+does not care who answers them.
+
+```mermaid
+flowchart TB
+  subgraph SUP["Supervision"]
+    direction LR
+    S(["Supervisor"])
+    subgraph RFC["RFC · .work/slug/rfc.md or a ticket"]
+      BOARD["Delegation board<br/>what is delegated · caps"]
+      Q["Blocked on the human<br/>E-n · budget · scope · product · approval"]
+    end
+    O["Orchestrator · L4<br/>sole writer of rfc.md · ODD check<br/>l4-judge · l4-merge"]
+  end
+  subgraph COD["Coding · executor in phase/slug/n · L3 at most · merges nothing"]
+    direction LR
+    C["code + tests"] --> K["just check<br/>T1-2"] --> R["just code-review<br/>T3, once per phase"] --> G["review-guard<br/>pre-push, no LLM"]
+    K -- red --> C
+    R -- CRITICAL --> C
+  end
+  subgraph FORGE["Forge · Gitea / GitHub"]
+    ISS["Issue = RFC<br/>ticket mode"]
+    PRP["PR phase/slug/n → rfc/slug"]
+    CI["CI · the same just recipes<br/>just check: witness<br/>mutate-diff: T4 gate · ci-ok"]
+    PRF["PR rfc/slug → base<br/>final report"]
+  end
+  S -- "writes, keeps" --> BOARD
+  Q -- "escalation · state-check --json" --> S
+  S -- "answered: E-n → choice, by account" --> Q
+  RFC -- "ready, set by an account ≠ the agent's" --> O
+  RFC -. "ticket mode" .- ISS
+  O -- "brief: RFC path + phase + level + review_cap" --> C
+  COD -- "escalation, in the PR description" --> O
+  G -- push --> PRP
+  PRP --> CI
+  CI -- "facts: check · review · CI · scope → l4-judge" --> O
+  O -- "l4-merge, if the board delegates it" --> PRP
+  O -- "escalation or approval" --> Q
+  O -- hand-back --> PRF
+  PRF -- "spec gaps · changed: · WARNINGS" --> S
+  S -- merges --> PRF
+```
+
+The frontier is the boundary between **Supervision** and **Coding**. Only a brief
+crosses it downwards; upwards cross only artifacts, judged again rather than
+believed:
+
+| Crosses | Artifact | Guard |
+|---|---|---|
+| ↓ | brief: the RFC's path, the phase, the level (L3 at most), `review_cap` | the RFC itself, never a summary of it |
+| ↑ | phase PR, the executor's report in its description | a claim: `l4-judge` re-judges the HEAD |
+| ↑ | facts: `just check`, the review report, CI, the scope report | `l4-judge` exits 0 merge · 1 reject · 3 escalate · 4 wait |
+| ↑ | escalation `budget` · `scope` · `product` | a `spec-gap` always reaches the supervisor |
+| ↓ | re-brief after a reject | `review_cap` = passes spent + the board's cap, never reset |
+
+At L1–L3 there is no orchestrator and no `rfc/slug`: one agent holds the RFC and
+codes, each phase is one PR into the base branch, and the frontier runs between that
+agent and the supervisor. Branch protection requiring `ci-ok` is the authority;
+host hooks are defence in depth (`docs/DIRECTION.md`).
+
 ### Frontend exploration and retained experiences
 
 The toolkit is shared across a portal; journeys are scoped to **one screen or
@@ -139,8 +203,7 @@ docs/
 
 .work/<slug>/            # committed, ephemeral — dies once its PR merges
 ├── intent.md            # what is still open while framing — /interview
-├── rfc.md               # one feature: decisions, steps, stopping condition — /rfc
-└── loop.md              # a repeated chore with a done-command — /loop-setup
+└── rfc.md               # one feature: decisions, steps, stopping condition — /rfc
 ```
 
 ---
@@ -198,7 +261,7 @@ exact command. Install `product` first, or read the table in
 | **Delivery** | `testing` `cicd` | test levels & determinism, contracts, the mutation ratchet · pipeline & release, `/ci-setup` |
 | **Run** | `ops` `k8s` `incident` `devstack` | **in production**: SLO, error budget, migrations, `/observability` · manifests · `/runbook` + `/postmortem` — **on your machine**: `devstack`, the contract between an agent and a running app (no foreground server, no orphan, the log file is the truth) plus the `process-compose` lifecycle at `--level gates` |
 | **Agent OS** | `agent` | autonomy, decisions, subagents, `/debrief`; `kit/common` (review-guard, adr-check, hooks) at `--level gates`. Not a gift on every `add` |
-| **Practice** | `product` `defect` `loop-setup` | lifecycle skills, `/rfc` included · bug diagnosis and fix · repeated-loop framing |
+| **Practice** | `product` `defect` | lifecycle skills, `/rfc` included · bug diagnosis and fix |
 
 **Aliases** unpack on `add` / `remove`; the lock keeps the merged sources' alias map, so an offline `remove` unpacks one an overlay defined: `rust-api`, `go-api`, `python-api`, `ts-node-api`, `ts-web-app`, `ts-tauri-app`. `/architect` recommends those, plus `--root` and `--level gates`.
 
@@ -510,7 +573,7 @@ auto-triggers on its `description:`. What is installed depends on your profiles:
 |---|---|
 | `product` | `/interview` `/domain-modeling` `/onboard` `/update` `/migrate` `/prd` `/architect` `/solution-exploration` `/adr-review` `/design-system` `/experience` `/ui-prompt` `/rfc` `/pre-mortem` `/diagram` |
 | `cicd` `ops` `incident` | `/ci-setup` `/observability` `/runbook` `/postmortem` |
-| `defect` (alias `investigate`) `loop-setup` | `/defect` `/loop-setup` |
+| `defect` (alias `investigate`) | `/defect` |
 
 **3. Repo commands — the gates.** One task layer, three callers: the git hooks, you
 or the agent, and CI. No command is defined twice — and the recipes themselves live
@@ -526,6 +589,7 @@ once, in the imported `.dev/kit/*/*.just` library, not copied into each repo.
 | `just mutate-diff` | 4 — mutation / coverage ratchet, on the merge-base diff | PR gate after calibration; optional locally; never a hook |
 | `just code-review` | 3 — judgment a gate cannot make: a read-only reviewer over the merge-base diff | per coherent block (the RFC), before push; writes `.work/review-report.md` |
 | `just review-guard` | 3 — the deterministic half: a `CRITICAL` report blocks the push, whatever the sha | pre-push hook; no LLM, milliseconds |
+| `just l4-judge <n>` · `just l4-merge <n>` | — the L4 referee: a phase's verdict from its check, review report, CI and scope report; the merge only on a fresh `merge` verdict `l4-merge` computes itself for that HEAD (the journal `l4.jsonl` is a record, never the authority) | L4 orchestrator, from the integration tree |
 | `just adr-retired [NNNN]` | — reads, never gates: the records deleted from `docs/adr/`, or one record's last version, from git history | on demand, with `docs/adr/` |
 | `just status` | — reports, never gates: every worktree at a glance (branch, dirty, RFC or loop, verdict, blockers) | opt-in, when sessions run in parallel trees |
 
