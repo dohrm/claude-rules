@@ -107,7 +107,7 @@ describe('secret-scan', { concurrency: 1 }, () => {
     })
   })
 
-  test('honesty: secret-scan fails when gitleaks is missing', { skip: whyMissingJust, timeout: TIMEOUT }, () => {
+  test('honesty: secret-scan fails when gitleaks is missing', { skip: whyMissingJust, timeout: TIMEOUT }, (t) => {
     // A PATH holding only the tools the recipe calls — no system dir, since a distro
     // package (dnf, apt) installs gitleaks in /usr/bin beside them.
     const bin = mkdtempSync(join(tmpdir(), 'claude-rules-secret-bin-'))
@@ -119,9 +119,15 @@ describe('secret-scan', { concurrency: 1 }, () => {
       }
       const PATH = bin
       // A version-manager shim (mise, asdf) needs its manager's environment and fails
-      // here: say so, rather than fail on the gitleaks assertion for another reason.
-      const tools = spawnSync('sh', ['-c', 'just --version && git --version && printf x | grep x | sed s/x/y/'], { env: { PATH }, encoding: 'utf8' })
-      assert.equal(tools.status, 0, `a tool the recipe calls does not run under the stripped PATH (${PATH}) — a shim this witness cannot resolve:\n${tools.stderr}`)
+      // here. Like a missing tool, that skips locally and fails under SECRET_GATES=1,
+      // rather than failing on the gitleaks assertion for another reason.
+      const tools = spawnSync('sh', ['-c', 'just --version && git --version && [ "$(printf x | grep x | sed s/x/y/)" = y ]'], { env: { PATH }, encoding: 'utf8' })
+      if (tools.status !== 0) {
+        const why = `a tool the recipe calls does not run under the stripped PATH (${PATH}), a shim this witness cannot resolve:\n${tools.stderr}`
+        if (process.env.SECRET_GATES === '1') assert.fail(why)
+        t.skip(why)
+        return
+      }
       const probe = spawnSync('sh', ['-c', 'command -v gitleaks'], { env: { PATH } })
       assert.notEqual(probe.status, 0, `the stripped PATH still finds gitleaks — this witness cannot run here (${PATH})`)
       withTmpRepo((dir) => {
