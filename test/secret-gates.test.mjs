@@ -111,22 +111,23 @@ describe('secret-scan', { concurrency: 1 }, () => {
     // A PATH holding only the tools the recipe calls — no system dir, since a distro
     // package (dnf, apt) installs gitleaks in /usr/bin beside them.
     const bin = mkdtempSync(join(tmpdir(), 'claude-rules-secret-bin-'))
+    // A tool that is missing, or a version-manager shim (mise, asdf) that needs its
+    // manager's environment, skips locally and fails under SECRET_GATES=1 — never a red
+    // test for a reason other than the gate.
+    const skipOrFail = (why) => {
+      if (process.env.SECRET_GATES === '1') assert.fail(why)
+      t.skip(why)
+    }
     try {
       for (const tool of ['just', 'git', 'sh', 'grep', 'sed']) {
         const path = which(tool)
-        assert.ok(path, `${tool} not found — this witness needs it`)
+        if (!path) return skipOrFail(`${tool} not installed — this witness needs it`)
         symlinkSync(path, join(bin, tool))
       }
       const PATH = bin
-      // A version-manager shim (mise, asdf) needs its manager's environment and fails
-      // here. Like a missing tool, that skips locally and fails under SECRET_GATES=1,
-      // rather than failing on the gitleaks assertion for another reason.
       const tools = spawnSync('sh', ['-c', 'just --version && git --version && [ "$(printf x | grep x | sed s/x/y/)" = y ]'], { env: { PATH }, encoding: 'utf8' })
       if (tools.status !== 0) {
-        const why = `a tool the recipe calls does not run under the stripped PATH (${PATH}), a shim this witness cannot resolve:\n${tools.stderr}`
-        if (process.env.SECRET_GATES === '1') assert.fail(why)
-        t.skip(why)
-        return
+        return skipOrFail(`a tool the recipe calls does not run under the stripped PATH (${PATH}), a shim this witness cannot resolve:\n${tools.error?.message ?? tools.stderr}`)
       }
       const probe = spawnSync('sh', ['-c', 'command -v gitleaks'], { env: { PATH } })
       assert.notEqual(probe.status, 0, `the stripped PATH still finds gitleaks — this witness cannot run here (${PATH})`)
