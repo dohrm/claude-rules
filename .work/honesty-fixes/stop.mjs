@@ -39,7 +39,9 @@ const tap = run.stdout ?? ''
 const status = new Map()
 for (const line of tap.split('\n')) {
   const m = line.match(/^\s*(not ok|ok) \d+ - (.+?)(\s+#\s*(SKIP|TODO).*)?$/)
-  if (m && m[2].startsWith('honesty:')) status.set(m[2], m[4] ? m[4].toLowerCase() : m[1])
+  // The TAP reporter escapes `#` in titles as `\#` (`#[allow]` would read as a directive).
+  const title = m?.[2].replace(/\\#/g, '#')
+  if (title?.startsWith('honesty:')) status.set(title, m[4] ? m[4].toLowerCase() : m[1])
 }
 
 const bad = WITNESSES.filter((w) => status.get(w) !== 'ok')
