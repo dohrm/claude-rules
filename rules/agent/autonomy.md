@@ -206,9 +206,10 @@ RFC is an escalation, not a merge conflict to resolve on your own.
 
 ## Never fake green
 
-- **Hard — never bypass; escalate.** Correctness, security, `secret-scan`,
-  behavioral tests. No `--no-verify`, no disabling a gate, no `#[ignore]` /
-  `.skip`, no weakening an assertion. Same for excluding a mutant you could
+- **Hard — never bypass; escalate.** Correctness, security, `secret-scan`
+  (`just secret-scan`: gitleaks plus tracked `.env` files), behavioral tests. No
+  `--no-verify`, no disabling a gate, no `#[ignore]` / `.skip`, no weakening an
+  assertion. Same for excluding a mutant you could
   kill, lowering a ratchet baseline, or hand-editing `.work/review-report.md`.
   Cannot fix the cause → **STOP and ask**. The green must be true.
 - **Soft — traced bypass allowed.** Minor style/lint only, with a justification

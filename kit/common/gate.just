@@ -648,6 +648,52 @@ dup-check:
     npx --yes jscpd . --min-lines 12 --threshold 3 --reporters consoleFull \
         --ignore "**/node_modules/**,**/target/**,**/dist/**,**/*generated*/**"
 
+# ── Secrets (hard gate — rules/agent/autonomy.md § Never fake green) ─────────
+# Opt-in wiring like `adr-check`: add `secret-scan` to `check`, and merge the two
+# lefthook commands (kit/common/lefthook.snippet.yml). One name for the commit, the
+# push and CI, so `SKIP=secret-scan` is one thing for bash-guard to refuse.
+#
+#     just secret-scan          # the commits in {{base}}..HEAD (push, CI)
+#     just secret-scan staged   # the index (pre-commit)
+#
+# Both modes first refuse a tracked `.env` / `.env.*` other than `.env.example`, by
+# name and without gitleaks: an env file is a secret store whatever its content looks
+# like today, and the index is what is about to be committed, so `staged` sees a newly
+# added one too. Then gitleaks scans, with its default rules plus the repo's own
+# `.gitleaks.toml` / `.gitleaksignore` if it keeps one — an allowlist entry there is a
+# traced bypass, reviewed like any other diff.
+#
+# Two ways this gate could pass without scanning, both closed here and both measured on
+# gitleaks 8.30.1: gitleaks missing (a hard gate that skips is the bug), and a `base`
+# that does not resolve — gitleaks logs git's error and still exits 0 with "no leaks
+# found", so the range is verified first. In CI, pass the PR's target:
+# `just base="$(just ci-base)" secret-scan` (`HEAD` on a push: an empty range).
+#
+# Refuse tracked env files, then gitleaks the base..HEAD range (or the index with `staged`).
+secret-scan mode="range":
+    #!/usr/bin/env sh
+    set -eu
+    tracked=$(git ls-files -- ':(glob,icase)**/.env' ':(glob,icase)**/.env.*' | grep -v -i -E '(^|/)\.env\.example$' || true)
+    if [ -n "$tracked" ]; then
+        echo "secret-scan: env file(s) tracked by git — untrack them (git rm --cached <file>) and keep only .env.example:" >&2
+        printf '%s\n' "$tracked" | sed 's/^/  /' >&2
+        exit 1
+    fi
+    if ! command -v gitleaks >/dev/null 2>&1; then
+        echo "secret-scan: gitleaks not installed — a hard gate does not skip. Install it (brew install gitleaks, or a release binary from https://github.com/gitleaks/gitleaks/releases) and re-run." >&2
+        exit 1
+    fi
+    case {{quote(mode)}} in
+        staged) gitleaks git --pre-commit --staged --redact --no-banner . ;;
+        range)
+            if ! git rev-parse --verify --quiet {{quote(base + "^{commit}")}} >/dev/null; then
+                printf 'secret-scan: base %s does not resolve — fetch it or pass base=<ref>; an unresolved range would scan nothing.\n' {{quote(base)}} >&2
+                exit 1
+            fi
+            gitleaks git --log-opts={{quote(base + "..HEAD")}} --redact --no-banner . ;;
+        *) printf "secret-scan: unknown mode %s — use 'range' (default) or 'staged'.\n" {{quote(mode)}} >&2; exit 2 ;;
+    esac
+
 # ── Decisions ──────────────────────────────────────────────────────────────
 # Opt-in: add `adr-check` to `check` above if the repo keeps ADRs under docs/adr/.
 # An agent proposes a decision, a human accepts it — and accepting means committing
