@@ -8,7 +8,7 @@
 // for every repo that scans this one, this one included.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomBytes } from 'node:crypto'
@@ -112,17 +112,16 @@ describe('secret-scan', { concurrency: 1 }, () => {
     // package (dnf, apt) installs gitleaks in /usr/bin beside them.
     const bin = mkdtempSync(join(tmpdir(), 'claude-rules-secret-bin-'))
     try {
-      // The real binary, not a version-manager shim (mise, asdf) that needs its own PATH.
       for (const tool of ['just', 'git', 'sh', 'grep', 'sed']) {
         const path = which(tool)
         assert.ok(path, `${tool} not found — this witness needs it`)
-        symlinkSync(realpathSync(path), join(bin, tool))
+        symlinkSync(path, join(bin, tool))
       }
       const PATH = bin
-      for (const [tool, args] of [['just', ['--version']], ['git', ['--version']]]) {
-        const r = spawnSync(tool, args, { env: { PATH } })
-        assert.equal(r.status, 0, `${tool} does not run under the stripped PATH (${PATH}) — a shim this witness cannot resolve`)
-      }
+      // A version-manager shim (mise, asdf) needs its manager's environment and fails
+      // here: say so, rather than fail on the gitleaks assertion for another reason.
+      const tools = spawnSync('sh', ['-c', 'just --version && git --version && printf x | grep x | sed s/x/y/'], { env: { PATH }, encoding: 'utf8' })
+      assert.equal(tools.status, 0, `a tool the recipe calls does not run under the stripped PATH (${PATH}) — a shim this witness cannot resolve:\n${tools.stderr}`)
       const probe = spawnSync('sh', ['-c', 'command -v gitleaks'], { env: { PATH } })
       assert.notEqual(probe.status, 0, `the stripped PATH still finds gitleaks — this witness cannot run here (${PATH})`)
       withTmpRepo((dir) => {
