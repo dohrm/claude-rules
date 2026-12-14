@@ -81,7 +81,7 @@ test('the shipped golangci config is v2 and names the jalon linters', () => {
   const yml = readFileSync(join(KIT_GO, 'golangci.base.yml'), 'utf8')
   assert.match(yml, /^version:\s*"2"/m)
   for (const name of ['errcheck', 'govet', 'staticcheck', 'unused', 'gosec', 'bodyclose', 'sqlclosecheck',
-    'rowserrcheck', 'noctx', 'contextcheck', 'containedctx', 'errorlint', 'nilerr', 'exhaustive'])
+    'rowserrcheck', 'noctx', 'contextcheck', 'containedctx', 'errorlint', 'nilerr', 'exhaustive', 'nolintlint'])
     assert.match(yml, new RegExp(`- ${name}\\b`))
   assert.match(yml, /formatters:[\s\S]*- gofmt/)
 })
@@ -197,6 +197,40 @@ describe('go quality gates', { concurrency: 1 }, () => {
       })
     })
   }
+
+  // A //nolint is a soft bypass: it names the linter it silences and says why.
+  const SUPPRESSED = (directive) =>
+    `package gateprobe\n\nimport "os"\n\nfunc AddOne(n int) int {\n\tos.Open("x") ${directive}\n\treturn n + 1\n}\n`
+  test('honesty: go-lint fails on //nolint without explanation', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, SRC, SUPPRESSED('//nolint:errcheck,gosec'))
+      const r = runJust(dir, 'go-lint')
+      assert.notEqual(r.status, 0, `a //nolint without explanation must fail go-lint:\n${r.out}`)
+      assert.match(r.out, /\(nolintlint\)/)
+      assert.match(r.out, /explanation/)
+    })
+  })
+
+  test('honesty: go-lint fails on //nolint without a linter name', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, SRC, SUPPRESSED('//nolint // the probe file is never opened'))
+      const r = runJust(dir, 'go-lint')
+      assert.notEqual(r.status, 0, `a blanket //nolint must fail go-lint:\n${r.out}`)
+      assert.match(r.out, /\(nolintlint\)/)
+      assert.match(r.out, /specific linter/)
+    })
+  })
+
+  test('just go-lint passes a //nolint naming its linter and its reason', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, SRC, SUPPRESSED('//nolint:errcheck,gosec // the probe file is never opened'))
+      const r = runJust(dir, 'go-lint')
+      assert.equal(r.status, 0, `a reasoned, specific //nolint must pass go-lint:\n${r.out}`)
+    })
+  })
 
   test('just go-check fails when a unit test fails', {
     skip: skipCheck,

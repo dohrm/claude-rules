@@ -26,7 +26,9 @@ runner and keep the rest.
 | `just python-audit` | 2 | `python-check` when `uv.lock` changed; a schedule | `pip-audit` |
 | `just python-mutate` | 3 | coherent block, never a hook | `mutmut run` + `mutmut results` |
 
-`mypy` takes no path: `[tool.mypy] files` is the scope. `S` / `TRY` /
+`mypy` takes no path: `[tool.mypy] files` is the scope. `PGH` refuses a
+bare `# noqa` / `# type: ignore`; mypy's `ignore-without-code` refuses the
+latter at check time too. `S` / `TRY` /
 `G`+`LOG` are why error-handling and logging rules do not need a second
 ruff pass. Tests stay free of `S101` (assert) via
 `[tool.ruff.lint.per-file-ignores]`.

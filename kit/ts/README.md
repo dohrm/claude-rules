@@ -24,7 +24,7 @@ runs `just ts-check`.
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just ts-lint` | 1 | pre-commit | `eslint .` (`recommended` + `no-explicit-any` + `no-non-null-assertion`; type-aware: `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, `eqeqeq`) |
+| `just ts-lint` | 1 | pre-commit | `eslint .` (`recommended` + `no-explicit-any` + `no-non-null-assertion`; type-aware: `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, `eqeqeq`; `eslint-comments/require-description`: every `eslint-disable` says why after `--`) |
 | `just ts-check` | 2 | pre-push, `just check` | ts-lint · `tsc --noEmit` · `vitest run` |
 | `just ts-mutate` | 3 | coherent block, never a hook | `stryker run --incremental` |
 
@@ -52,7 +52,7 @@ devDependency — see below, not a separate system install. `ts-web` /
 | `mutation-ci.yaml` | `.gitea/workflows/` or `.github/workflows/` | CI — **the gate** | runner, `timeout-minutes`, `working-directory` |
 
 ```bash
-npm i -D eslint typescript typescript-eslint globals vitest
+npm i -D eslint typescript typescript-eslint globals vitest @eslint-community/eslint-plugin-eslint-comments
 npm i -D @stryker-mutator/core   # Tier 4 only
 ```
 

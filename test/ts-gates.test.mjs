@@ -398,3 +398,36 @@ describe('ts-tauri', { concurrency: 1 }, () => {
     })
   })
 })
+
+// A suppression is a soft bypass: it carries its reason after `--`. All four configs
+// ship require-description, so each flavor's *-check must refuse a bare directive.
+const BARE_DISABLE = 'export function addOne(n: number): number {\n'
+  + '  // eslint-disable-next-line eqeqeq\n  if (n == 0) return 1\n  return n + 1\n}\n'
+const REASONED_DISABLE = BARE_DISABLE.replace('eqeqeq\n', 'eqeqeq -- the witness of a reasoned suppression\n')
+describe('suppressions carry their reason', { concurrency: 1 }, () => {
+  for (const [flavor, recipe, file] of [
+    ['ts', 'ts-check', 'api/src/add.ts'],
+    ['web', 'ts-web-check', 'api/src/bare.ts'],
+    ['node', 'ts-node-check', 'api/src/add.ts'],
+    ['tauri', 'ts-tauri-check', 'api/src/bare.ts'],
+  ]) {
+    test(`honesty: ${recipe} fails on eslint-disable without description`, { skip, timeout: TIMEOUT }, () => {
+      withTmpRepo((dir) => {
+        assemble(dir, flavor)
+        write(dir, file, BARE_DISABLE)
+        const r = runJust(dir, recipe)
+        assert.notEqual(r.status, 0, `a bare eslint-disable must fail ${recipe}:\n${r.out}`)
+        assert.match(r.out, /eslint-comments\/require-description/)
+      })
+    })
+  }
+
+  test('just ts-check passes an eslint-disable with its description', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir, 'ts')
+      write(dir, 'api/src/add.ts', REASONED_DISABLE)
+      const r = runJust(dir, 'ts-check')
+      assert.equal(r.status, 0, `a described eslint-disable must pass ts-check:\n${r.out}`)
+    })
+  })
+})

@@ -47,6 +47,7 @@ select = [
     "DTZ",      # no naive datetime — always a timezone
     "T20",      # no print() — application output goes through logging
     "PERF",     # the loop shapes that cost without saying so
+    "PGH",      # pygrep-hooks: no blanket `# noqa` / `# type: ignore` — name the code
     "RUF",      # ruff's own
 ]
 ignore = [
@@ -67,6 +68,7 @@ strict = true                   # the whole point; do not soften it to pass
 warn_unreachable = true
 warn_unused_ignores = true      # a `# type: ignore` that stopped being needed is noise
 show_error_codes = true         # so a suppression can name its code
+enable_error_code = ["ignore-without-code"]  # ...and must: `# type: ignore[<code>]`
 files = ["src", "tests"]        # ADAPT
 
 # LEGACY REPOS ONLY — the ratchet (rules/python/quality-gates.md). Baseline the
