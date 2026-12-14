@@ -13,12 +13,31 @@ import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo, commitBase, auditGateCases } from './helpers.mjs'
 
 const FIXTURE = join(REPO, 'test', 'fixtures', 'rust-gate')
+// The one header the docs give a generated member crate; the lint test below proves it.
+const GENERATED_HEADER = '#![allow(clippy::all, clippy::restriction, reason = "generated")]'
+
 const KIT_RUST = join(REPO, 'kit', 'rust')
 const CARGO_TARGET_DIR = process.env.CARGO_TARGET_DIR || join(tmpdir(), 'claude-rules-rust-gate-target')
 const ADVISORY_DB = join(tmpdir(), 'claude-rules-advisory-db')
 const HOME_DB = join(homedir(), '.cargo/advisory-db')
 const LIB = 'api/src/lib.rs'
 const TIMEOUT = 120_000
+
+// Every place a user reads the header from must give the proven one — the installer's
+// wiring note first, since `add rust` prints it. Needs no toolchain, so it never skips.
+test('every doc gives the generated-crate header rust-lint is proven against', () => {
+  const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [])
+  const registry = strings(JSON.parse(readFileSync(join(REPO, 'registry.json'), 'utf8'))).join('\n')
+  for (const [where, text] of [
+    ['registry.json', registry],
+    ['kit/README.md', readFileSync(join(REPO, 'kit', 'README.md'), 'utf8')],
+    ['kit/rust/README.md', readFileSync(join(REPO, 'kit', 'rust', 'README.md'), 'utf8')],
+  ]) {
+    const headers = text.match(/#!?\[allow\([^\]]*\bclippy::all\b[^\]]*\]/g) ?? []
+    assert.ok(headers.length > 0, `${where}: does not give ${GENERATED_HEADER}`)
+    for (const h of headers) assert.equal(h, GENERATED_HEADER, `${where}: gives an unproven header`)
+  }
+})
 
 const missing = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8' })
@@ -237,6 +256,39 @@ describe('rust quality gates', { concurrency: 1 }, () => {
     })
   })
 
+  // The README's header for a generated crate must hold against every flag rust-lint
+  // passes: `clippy::all` holds no restriction lint, so it alone lets neither a
+  // generator's bare `#[allow]` nor its `unwrap` through.
+  test('just rust-lint passes a generated crate under the README header', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, `${GENERATED_HEADER}\n\n`
+        + GREEN_LIB
+        + '\n#[allow(dead_code)]\npub fn generated(v: Option<u8>) -> u8 {\n    v.unwrap()\n}\n')
+      const r = runJust(dir, 'rust-lint')
+      assert.equal(r.status, 0, `the documented generated-crate header must pass rust-lint:\n${r.out}`)
+    })
+  })
+
+  test('honesty: rust-lint fails on #[allow] without reason', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, GREEN_LIB.replace('pub fn add_one', '#[allow(dead_code)]\npub fn add_one'))
+      const r = runJust(dir, 'rust-lint')
+      assert.notEqual(r.status, 0, `a bare #[allow] must fail rust-lint:\n${r.out}`)
+      assert.match(r.out, /allow_attributes_without_reason|without specifying a reason/)
+    })
+  })
+
+  test('honesty: rust-lint passes #[allow] with reason', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, GREEN_LIB.replace('pub fn add_one', '#[allow(dead_code, reason = "witness")]\npub fn add_one'))
+      const r = runJust(dir, 'rust-lint')
+      assert.equal(r.status, 0, `an #[allow] with its reason must pass rust-lint:\n${r.out}`)
+    })
+  })
+
   test('just rust-check fails when a unit test fails', {
     skip: skipCheck,
     timeout: TIMEOUT,
@@ -280,6 +332,32 @@ describe('rust quality gates', { concurrency: 1 }, () => {
       const r = runJust(dir, 'rust-check')
       assert.notEqual(r.status, 0, `GPL must fail cargo deny:\n${r.out}`)
       assert.match(r.out, /failed to satisfy license|unlicensed-or-disallowed|GPL-3\.0-only/)
+    })
+  })
+
+  // deny.toml ships `[bans]`; a repo that lists a crate under `bans.deny` must see
+  // rust-check refuse it, so the `bans` check has to run at all.
+  test('honesty: rust-check fails on a crate listed in bans.deny', { skip: skipCheck, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(
+        dir,
+        'api/vendor/banned_probe/Cargo.toml',
+        '[package]\nname = "banned_probe"\nversion = "0.1.0"\nedition = "2021"\nlicense = "MIT"\npublish = false\n',
+      )
+      write(dir, 'api/vendor/banned_probe/src/lib.rs', 'pub fn mark() {}\n')
+      write(
+        dir,
+        'api/Cargo.toml',
+        readFileSync(join(FIXTURE, 'Cargo.toml'), 'utf8') + 'banned_probe = { path = "vendor/banned_probe" }\n',
+      )
+      write(dir, LIB, GREEN_LIB.replace('    n + 1', '    banned_probe::mark();\n    n + 1'))
+      write(dir, 'api/deny.toml', readFileSync(join(dir, 'api/deny.toml'), 'utf8') + '\n[[bans.deny]]\ncrate = "banned_probe"\n')
+      const r = runJust(dir, 'rust-check')
+      assert.notEqual(r.status, 0, `a crate in bans.deny must fail rust-check:\n${r.out}`)
+      // cargo-deny's own diagnostic code, not the crate name: `Compiling banned_probe`
+      // would match any rust-check failure after the probe built.
+      assert.match(r.out, /error\[banned\]/)
     })
   })
 

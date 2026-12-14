@@ -36,6 +36,7 @@ Needs **just >= 1.27** (`import` landed in 1.18; the duplicate-override settings
 | `just` >= 1.27 | `brew install just` | official script: `curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \| bash -s -- --to ~/.local/bin` (a distro package may be older than 1.27 — check) | `winget install --id Casey.Just.Just` (or `scoop install just`) |
 | `lefthook` | `brew install lefthook` | `brew install lefthook` (Linuxbrew), or `npm install -g lefthook` | `scoop install lefthook`, or `npm install -g lefthook` |
 | Node.js >= 18 | `brew install node` | your distro's package manager, or [nvm](https://github.com/nvm-sh/nvm) | `winget install OpenJS.NodeJS.LTS` (or `scoop install nodejs`) |
+| `gitleaks` (for `secret-scan`) | `brew install gitleaks` | a release binary from [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks/releases) | `winget install Gitleaks.Gitleaks` (or `scoop install gitleaks`) |
 
 Node is not optional even in a pure Rust/Go/Python repo: `adr-check.mjs`,
 `docs-check.mjs`, `review-guard.mjs`, `worktree-status.mjs`, `diff-since.mjs`,
@@ -47,7 +48,7 @@ shell out to `npx`.
 
 | File | Holds |
 |---|---|
-| `common/gate.just` | `code-review`, `review-with`, `review-guard`, `mutate-from`, `mutate-mark`, `tree`, `tree-rm`, `status`, `work-prune`, `publish-summary`, `state-check`, `scope-report`, `l4-judge`, `l4-merge`, `l4_ci`, `dup-check`, `adr-check`, `adr-retired`, `docs-check`, `rules-check`, `ci-base`, `base`, `worktree_root` |
+| `common/gate.just` | `code-review`, `review-with`, `review-guard`, `mutate-from`, `mutate-mark`, `tree`, `tree-rm`, `status`, `work-prune`, `publish-summary`, `state-check`, `scope-report`, `l4-judge`, `l4-merge`, `l4_ci`, `dup-check`, `secret-scan`, `adr-check`, `adr-retired`, `docs-check`, `rules-check`, `ci-base`, `base`, `worktree_root` |
 | `rust/rust.just` · `ts/ts.just` · `go/go.just` · `python/python.just` | `<tech>-lint`, `<tech>-check`, and that tech's Tier-4 recipe |
 | `godot/godot.just` | `godot-lint`, `godot-check` (+ the three variables you must override) |
 | your `justfile` | the imports, `*_dir`, `check`, `mutate-diff`, `base` if the trunk is not `origin/main` |
@@ -64,6 +65,32 @@ root justfile:
 ```just
 review_prompt := "docs/review-prompt.md"
 ```
+
+## secret-scan
+
+`rules/agent/autonomy.md` names `secret-scan` a hard gate; this is it. One recipe,
+two modes, the same name everywhere:
+
+| Where | Command | Scans |
+|---|---|---|
+| pre-commit | `just secret-scan staged` | the index |
+| pre-push | `just secret-scan` | the commits in `base..HEAD` |
+| CI (PR) | `just base="$(just ci-base)" secret-scan` | the PR's commits against its target |
+
+Both modes first refuse a tracked `.env` / `.env.*` other than `.env.example`, by
+name, then run gitleaks with its default rules (plus the repo's `.gitleaks.toml` /
+`.gitleaksignore`, if any — an allowlist entry there is a bypass, reviewed in the
+diff). It **fails** when gitleaks is missing and when `base` does not resolve: both
+would otherwise pass without scanning anything.
+
+The env-file check reads the index, in both modes. So a `.env` tracked before you
+wire the gate blocks every commit until you untrack it (`git rm --cached .env`), and
+a `.env` added then deleted inside a pushed range is not refused by name — gitleaks
+still scans its content.
+
+Opt-in, like `adr-check`: install gitleaks, add `secret-scan` to `check`, and merge
+the two `secret-scan` commands of `lefthook.snippet.yml`. A secret already in history
+is not removed by a gate — rotate it first.
 
 ## Experience contracts in docs-check
 

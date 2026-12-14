@@ -13,7 +13,7 @@ derives `ts_node_dir` from the lock. Pair with profiles `api` +
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just ts-node-lint` | 1 | pre-commit | `eslint .` (floor + `globals.node`) |
+| `just ts-node-lint` | 1 | pre-commit | `eslint .` (floor + `globals.node` + eslint-comments) |
 | `just ts-node-check` | 2 | pre-push, `just check` | ts-node-lint · `tsc --noEmit` · `vitest run` |
 | `just ts-node-mutate` | 3 | coherent block, never a hook | `stryker run --incremental` |
 
@@ -30,7 +30,7 @@ Same as `kit/ts` (Node.js >= 18 + npm) — see its Requirements section.
 | `lefthook.snippet.yml` | merge into root `lefthook.yml` | lefthook |
 
 ```bash
-npm i -D eslint typescript typescript-eslint globals vitest @types/node
+npm i -D eslint typescript typescript-eslint globals vitest @types/node @eslint-community/eslint-plugin-eslint-comments@4
 ```
 
 ## What this chain cannot see

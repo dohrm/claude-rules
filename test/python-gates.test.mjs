@@ -192,6 +192,42 @@ describe('python quality gates', { concurrency: 1 }, () => {
     })
   }
 
+  // A suppression names what it silences: ruff PGH004 / PGH003 refuse the blanket form.
+  test('honesty: python-lint fails on a bare noqa', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, SRC, 'import os  # noqa\n\n\ndef add_one(n: int) -> int:\n    return n + 1\n')
+      const r = runJust(dir, 'python-lint')
+      assert.notEqual(r.status, 0, `a bare noqa must fail python-lint:\n${r.out}`)
+      assert.match(r.out, /PGH004/)
+    })
+  })
+
+  test('honesty: python-lint fails on a bare type ignore', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, SRC, 'def add_one(n: int) -> int:\n    return n + "1"  # type: ignore\n')
+      const r = runJust(dir, 'python-lint')
+      assert.notEqual(r.status, 0, `a bare type ignore must fail python-lint:\n${r.out}`)
+      assert.match(r.out, /PGH003/)
+    })
+  })
+
+  test('just python-check passes a noqa and a type ignore that name their code', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(
+        dir,
+        SRC,
+        'import os  # noqa: F401\n\n\ndef add_one(n: int) -> int:\n    return n + 1\n\n\n'
+          + 'def label() -> int:\n    return "one"  # type: ignore[return-value]\n',
+      )
+      commitBase(dir)
+      const r = runJust(dir, 'python-check', ['base=HEAD'])
+      assert.equal(r.status, 0, `a coded noqa and type ignore must pass python-check:\n${r.out}`)
+    })
+  })
+
   test('just python-check fails on a mypy error that lint does not see', {
     skip,
     timeout: TIMEOUT,

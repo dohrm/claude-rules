@@ -17,7 +17,7 @@ The Rust host is `just rust-check`. This recipe does not run
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just ts-tauri-lint` | 1 | pre-commit | `eslint .` (floor + react-hooks + jsx-a11y) |
+| `just ts-tauri-lint` | 1 | pre-commit | `eslint .` (floor + react-hooks + jsx-a11y + eslint-comments) |
 | `just ts-tauri-check` | 2 | pre-push, `just check` | ts-tauri-lint · `tsc --noEmit` · `vitest run` |
 | `just ts-tauri-mutate` | 3 | coherent block, never a hook | `stryker run --incremental` |
 

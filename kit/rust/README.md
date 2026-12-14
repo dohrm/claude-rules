@@ -15,8 +15,8 @@ runs `just rust-check`.
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just rust-lint` | 1 | pre-commit | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` + `dbg_macro` `todo` `unimplemented` `undocumented_unsafe_blocks` · `cargo clippy --workspace --lib --bins` + `unwrap_used` `expect_used` `panic` `string_slice` |
-| `just rust-check` | 2 | pre-push, `just check` | rust-lint · `cargo test --workspace` · `cargo deny check licenses sources` · `cargo machete --skip-target-dir` · `rust-audit` if `Cargo.lock` changed |
+| `just rust-lint` | 1 | pre-commit | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` + `dbg_macro` `todo` `unimplemented` `undocumented_unsafe_blocks` `allow_attributes_without_reason` · `cargo clippy --workspace --lib --bins` + `unwrap_used` `expect_used` `panic` `string_slice` |
+| `just rust-check` | 2 | pre-push, `just check` | rust-lint · `cargo test --workspace` · `cargo deny check bans licenses sources` · `cargo machete --skip-target-dir` · `rust-audit` if `Cargo.lock` changed |
 | `just rust-audit` | 2 | `rust-check` when `Cargo.lock` changed; a schedule | `cargo deny check advisories` |
 | `just rust-mutate` | 3 | coherent block, never a hook | `cargo mutants --in-diff -j {{mutate_jobs}} {{mutate_args}}` against `{{base}}...HEAD` |
 
@@ -64,7 +64,7 @@ apt install mold               # or: brew install mold
 | File | Destination | Read by | Adapt |
 |---|---|---|---|
 | `rustfmt.toml` | `<rust_dir>/rustfmt.toml` | `cargo fmt` (rust-lint) | `edition` |
-| `deny.toml` | `<rust_dir>/deny.toml` | `cargo deny` (rust-check) | `ignore`, private registry, license allow-list |
+| `deny.toml` | `<rust_dir>/deny.toml` | `cargo deny` (rust-check) | `ignore`, private registry, license allow-list, `[[bans.deny]]` |
 | `mutants.toml` | `<rust_dir>/.cargo/mutants.toml` | `cargo mutants` (rust-mutate) | `exclude_re`, `exclude_globs` — generated code ships pre-filled |
 | `cargo-profile.snippet.toml` | merge into `<rust_dir>/Cargo.toml` | `cargo mutants --profile mutants` | nothing; opt in via `mutate_args` |
 | `cargo-config.snippet.toml` | merge into `<rust_dir>/.cargo/config.toml` | every `cargo` invocation | pick your linker target; sccache as-is |
@@ -73,8 +73,9 @@ apt install mold               # or: brew install mold
 
 `rust-fmt.sh` is a **special case**: only when a generated member crate
 must be skipped (`cargo fmt --all` would fight the generator). Swap the
-fmt line in the root justfile and add `#![allow(clippy::all)]` on that
-crate. Most repos never need it.
+fmt line in the root justfile and add `#![allow(clippy::all, clippy::restriction, reason = "generated")]` on that
+crate. The header switches off every restriction lint, so that crate holds
+generator output only: hand-written code goes in another crate. Most repos never need it.
 
 ## Tier 4 economics — what actually costs the time
 

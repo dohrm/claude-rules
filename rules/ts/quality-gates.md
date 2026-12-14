@@ -19,7 +19,7 @@ matching derivative README).
 
 | Recipe | Command | Config |
 |---|---|---|
-| `ts-lint` | `eslint .` | `eslint.config.js` ← `eslint.base.js` (`no-explicit-any`, `no-non-null-assertion`, type-aware `no-floating-promises` / `no-misused-promises` / `switch-exhaustiveness-check`, `eqeqeq`, no `eval`) |
+| `ts-lint` | `eslint .` | `eslint.config.js` ← `eslint.base.js` (`no-explicit-any`, `no-non-null-assertion`, type-aware `no-floating-promises` / `no-misused-promises` / `switch-exhaustiveness-check`, `eqeqeq`, no `eval`, `eslint-comments/require-description`) |
 | `ts-check` | `tsc --noEmit` | `tsconfig.json` ← `tsconfig.base.json` (`strict`, `noUncheckedIndexedAccess`) |
 | `ts-check` | `vitest run` | — |
 | `ts-mutate` | `stryker run --incremental` | `stryker.config.json` |
@@ -28,8 +28,10 @@ Derivatives add an overlay, not a second language: `ts-web` / `ts-tauri`
 ship react-hooks + jsx-a11y + DOM; `ts-node` ships Node globals and no
 DOM. Every recipe line is `npm exec --no-install`.
 
-No `@ts-ignore` / `@ts-expect-error` / `eslint-disable` without a reason
-on the same line. Never loosen the configs to pass.
+No `@ts-ignore`; no `@ts-expect-error` / `eslint-disable` without a reason
+on the same line (`ban-ts-comment`, `require-description`: `-- <reason>`).
+Never loosen the configs to pass; `edit-guard`, when wired, asks before `eslint.config.*`
+or `tsconfig*.json` change.
 
 Generated code (`src/api/generated`, `**/*.gen.ts`) is in
 `globalIgnores` — regenerate, do not patch.

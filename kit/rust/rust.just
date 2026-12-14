@@ -32,18 +32,19 @@ base := "origin/main"
 # `unimplemented!` left behind, every `unsafe` block carries a `// SAFETY:` comment.
 # Production code only (a second pass on --lib --bins, since --all-targets would deny
 # them in tests): no `unwrap` / `expect` / `panic!`, no `&str` byte slicing
-# (utf8-safety.md). A real invariant keeps its `#[allow(clippy::…, reason = "…")]`.
+# (utf8-safety.md). A real invariant keeps its `#[allow(clippy::…, reason = "…")]` —
+# and `allow_attributes_without_reason` refuses the `#[allow]` that omits the reason.
 rust-lint:
     cd {{rust_dir}} && cargo fmt --all --check
-    cd {{rust_dir}} && cargo clippy --workspace --all-targets -- -D warnings -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::undocumented_unsafe_blocks
+    cd {{rust_dir}} && cargo clippy --workspace --all-targets -- -D warnings -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::undocumented_unsafe_blocks -D clippy::allow_attributes_without_reason
     cd {{rust_dir}} && cargo clippy --workspace --lib --bins -- -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic -D clippy::string_slice
 rust-check: rust-lint && (_audit-gate rust_dir "Cargo.lock" rust_audit)
     cd {{rust_dir}} && cargo test --workspace
-    cd {{rust_dir}} && cargo deny check licenses sources
+    cd {{rust_dir}} && cargo deny check bans licenses sources
     cd {{rust_dir}} && cargo machete --skip-target-dir
 
 # Time-dependent: its verdict moves with the advisory database, not with the diff.
-# `licenses` and `sources` stay in rust-check: they are a function of the lock.
+# `bans`, `licenses` and `sources` stay in rust-check: they are a function of the lock.
 # Override `rust_audit`, never the recipe: `rust-check` runs the same command when
 # Cargo.lock changed.
 rust_audit := "cargo deny check advisories"

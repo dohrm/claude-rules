@@ -72,7 +72,11 @@ only the `justfile` that holds the `import` lines would leave the commands ungua
 - **ask** for everything else on the list, because editing it is sometimes the task:
   `/ci-setup`'s whole job is editing a workflow. The list is short on purpose — the
   hook layer itself (including these two files: the meta-bypass), the `justfile`
-  (`check` is what "green" means), the ratchets, the review prompt.
+  (`check` is what "green" means), the ratchets, the review prompt, and the lint and
+  format configs the gates read (`rustfmt.toml`, `clippy.toml`, `.golangci.yml`,
+  `eslint.config.*`, `tsconfig*.json`). Not `pyproject.toml`, `Cargo.toml` or
+  `package.json`: they also carry dependencies, and an ask on every dependency edit
+  trains the human to click through.
 
 Interactively, "ask" is one keypress. **Headless, "ask" blocks** — which is the
 intended answer for an unattended agent rewriting its own gates.

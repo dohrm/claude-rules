@@ -12,6 +12,61 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Changed — stricter gates
+
+Every lint suppression now carries its reason, and the rule that says so is a gate in
+each language. `rust.just` and `edit-guard.mjs` reach you with the `update`; the
+configs below are copied, so their part waits for your hand merge.
+
+- **Rust (on update)**: `rust-lint` adds `-D clippy::allow_attributes_without_reason`
+  — an `#[allow(…)]` needs `reason = "…"`. `rust-check` runs
+  `cargo deny check bans licenses sources`: the shipped `[bans]` (`multiple-versions =
+  "warn"`, `wildcards = "allow"`) fails nothing new until you add a `[[bans.deny]]` entry.
+- **Go**: `golangci.base.yml` enables `nolintlint` (`require-explanation`,
+  `require-specific`) — `//nolint:<linter> // <reason>`.
+- **Python**: `pyproject.snippet.toml` adds `PGH` to ruff `select` and
+  `enable_error_code = ["ignore-without-code"]` to `[tool.mypy]`.
+- **TS**: the four eslint configs register `@eslint-community/eslint-plugin-eslint-comments`
+  with `require-description` — `// eslint-disable-next-line <rule> -- <reason>`.
+  **New dev dependency**: `npm i -D @eslint-community/eslint-plugin-eslint-comments@4`.
+- **`edit-guard` (on update)** asks before an edit to `rustfmt.toml`, `clippy.toml`,
+  `.golangci.yml`, `eslint.config.{js,mjs,cjs,ts,mts,cts}` or `tsconfig*.json`.
+- `portal-http/openapi-ts.config.ts` no longer claims the generated client is excluded
+  from tsconfig: it is type-checked through its imports, which an `exclude` cannot stop.
+- **`secret-scan` (on update)** — the hard gate `rules/agent/autonomy.md` names now
+  exists in `gate.just`: `just secret-scan` (commits in `base..HEAD`) and
+  `just secret-scan staged` (the index) refuse a tracked `.env` / `.env.*` other than
+  `.env.example`, then run gitleaks. It fails when gitleaks is missing or `base` does
+  not resolve. Not wired anywhere until you do (step 3).
+
+Hand-merge, in this order:
+
+1. **Measure the bare suppressions first** — a downstream repo had dozens:
+
+   ```bash
+   rg -n '#!?\[allow\(' -g '*.rs' | rg -v 'reason\s*='
+   rg -n '//\s*nolint' -g '*.go' | rg -v '//\s*nolint:\w[^ ]* +//'
+   rg -nP '#\s*noqa(?!:)|#\s*type:\s*ignore(?!\[)' -g '*.py'
+   rg -nP '//\s*eslint-disable(-line|-next-line)?(\s|$)|/\*\s*(eslint(-disable(-line|-next-line)?|-enable|-env)?|exported|globals?)(\s|\*/)' \
+     -g '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}' | rg -v -- ' -- '
+   ```
+
+   Give each one its reason, or delete it, before the next `just rust-lint` (Rust is
+   stricter as soon as you update) and before merging the configs below.
+   A generated Rust member crate is the exception: its header becomes
+   `#![allow(clippy::all, clippy::restriction, reason = "generated")]` —
+   `clippy::all` holds no restriction lint, so the old header let neither a
+   generator's bare `#[allow]` nor its `unwrap` through.
+2. Merge the `nolintlint` block into `.golangci.yml`, `PGH` and `enable_error_code`
+   into `pyproject.toml`, the plugin import, `plugins` entry and rule into
+   `eslint.config.js`, and install the plugin.
+3. **Wire `secret-scan`**: install gitleaks on every machine that commits and in CI
+   (`brew install gitleaks`, or a pinned release binary — not the gitleaks GitHub
+   Action, which needs a licence key for an organisation), run `just secret-scan` once
+   against your trunk and rotate anything it finds in history, then add `secret-scan`
+   to `check`, merge the two `secret-scan` commands of `lefthook.snippet.yml`, and run
+   `just base="$(just ci-base)" secret-scan` in a CI job.
+
 ### Added — installed copies fold in an update's pull request
 
 The next `update` adds a managed block to the root `.gitattributes` (creating the file
