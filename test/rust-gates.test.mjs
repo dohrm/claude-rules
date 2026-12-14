@@ -13,6 +13,23 @@ import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo, commitBase, auditGateCases } from './helpers.mjs'
 
 const FIXTURE = join(REPO, 'test', 'fixtures', 'rust-gate')
+// The one header the docs give a generated member crate; the lint test below proves it.
+const GENERATED_HEADER = '#![allow(clippy::all, clippy::restriction, reason = "generated")]'
+
+// Every place a user reads the header from must give the proven one — the installer's
+// wiring note first, since `add rust` prints it. Needs no toolchain, so it never skips.
+test('every doc gives the generated-crate header rust-lint is proven against', () => {
+  const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [])
+  const registry = strings(JSON.parse(readFileSync(join(REPO, 'registry.json'), 'utf8'))).join('\n')
+  for (const [where, text] of [
+    ['registry.json', registry],
+    ['kit/README.md', readFileSync(join(REPO, 'kit', 'README.md'), 'utf8')],
+    ['kit/rust/README.md', readFileSync(join(REPO, 'kit', 'rust', 'README.md'), 'utf8')],
+  ]) {
+    assert.ok(text.includes(GENERATED_HEADER), `${where}: does not give ${GENERATED_HEADER}`)
+    assert.doesNotMatch(text, /#!\[allow\(clippy::all\)\]/, `${where}: still gives the unproven bare header`)
+  }
+})
 const KIT_RUST = join(REPO, 'kit', 'rust')
 const CARGO_TARGET_DIR = process.env.CARGO_TARGET_DIR || join(tmpdir(), 'claude-rules-rust-gate-target')
 const ADVISORY_DB = join(tmpdir(), 'claude-rules-advisory-db')
@@ -243,7 +260,7 @@ describe('rust quality gates', { concurrency: 1 }, () => {
   test('just rust-lint passes a generated crate under the README header', { skip: skipLint, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assemble(dir)
-      write(dir, LIB, '#![allow(clippy::all, clippy::restriction, reason = "generated")]\n\n'
+      write(dir, LIB, `${GENERATED_HEADER}\n\n`
         + GREEN_LIB
         + '\n#[allow(dead_code)]\npub fn generated(v: Option<u8>) -> u8 {\n    v.unwrap()\n}\n')
       const r = runJust(dir, 'rust-lint')

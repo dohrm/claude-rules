@@ -201,7 +201,9 @@ Run **`claude-rules init`** to write the justfile + lefthook, or do it by hand:
    `common/hooks/README.md` for what it does *not* guarantee before relying on it.
 9. **Generated code** (only if present): a Rust generated *member* crate — swap
    the fmt command in `rust-check` for `rust-fmt.sh` + add `#![allow(clippy::all, clippy::restriction, reason = "generated")]`
-   to that crate (clippy lints path-dep members; `--exclude` won't silence them).
+   to that crate (clippy lints path-dep members; `--exclude` won't silence them). The header
+   switches off every restriction lint, so that crate holds generator output only:
+   hand-written code goes in another crate.
    TS: `globalIgnores([... 'src/api/generated', '**/*.gen.ts'])`.
 
 ## Contents
