@@ -8,11 +8,12 @@ name: CI
 #   ts-gates      — ts jalon + derivatives (test/fixtures/ts-gate)
 #   godot-gates   — godot jalon: just godot-lint / godot-check (test/fixtures/godot-gate)
 #   devstack-gates— devstack jalon: the log-file trap and the per-tree control socket
+#   secret-gates  — secret-scan witnesses: just secret-scan against gitleaks (test/secret-gates.test.mjs)
 #   cicd-gates    — the CI snippets' runtime cases that need `just` (ci-base, the merge-base checkout)
 #
 # Language jobs are separate so a red toolchain names itself. Local `npm test`
 # skips those files when the toolchain is missing; each job sets RUST_GATES=1,
-# PYTHON_GATES=1, GO_GATES=1, TS_GATES=1, GODOT_GATES=1, DEVSTACK_GATES=1 or CICD_GATES=1 so a missing tool is a failure,
+# PYTHON_GATES=1, GO_GATES=1, TS_GATES=1, GODOT_GATES=1, DEVSTACK_GATES=1, SECRET_GATES=1 or CICD_GATES=1 so a missing tool is a failure,
 # never a skip-as-pass.
 #
 # The eval harness (eval/run.mjs) is deliberately NOT here: it calls the `claude`
@@ -52,6 +53,8 @@ env:
   GOLANGCI_LINT_SHA256: 'b17bfbc9d4aaa48be7f4f1ce3240bc3d8200c870c072bacf15c26219e2cfb9cc'
   PROCESS_COMPOSE_VERSION: '1.122.0'
   PROCESS_COMPOSE_SHA256: '9b6dbc38324c0b0481f1cd1dd828ffdc78117129ec797678f4bf8c4023311281'
+  GITLEAKS_VERSION: '8.30.1'
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
 
 jobs:
   test:
@@ -243,6 +246,34 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: devstack jalon (the log-file trap + the per-tree control socket)
         run: node --test test/devstack-gates.test.mjs
+
+  # The release binary, not gitleaks/gitleaks-action: the action needs a licence key
+  # for an organisation's repositories.
+  secret-gates:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_GATES: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure just
+        run: |
+          command -v just >/dev/null 2>&1 || \
+            curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \
+              | bash -s -- --tag "$JUST_VERSION" --to /usr/local/bin
+      - name: Install gitleaks
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          tar="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$tar" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tar}"
+          echo "${GITLEAKS_SHA256}  ${tar}" | sha256sum --check --strict
+          tar -xzf "$tar" -C "$HOME/.local/bin" gitleaks
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: secret-scan witnesses (staged, range, env files, missing gitleaks)
+        run: node --test test/secret-gates.test.mjs
 
   # `test` runs test/cicd.test.mjs too, but without `just`, so its just-spawning cases
   # (ci-base, the full-checkout merge base) skip there.

@@ -33,6 +33,11 @@ configs below are copied, so their part waits for your hand merge.
   `.golangci.yml`, `eslint.config.{js,mjs,cjs}` or `tsconfig*.json`.
 - `portal-http/openapi-ts.config.ts` no longer claims the generated client is excluded
   from tsconfig: it is type-checked through its imports, which an `exclude` cannot stop.
+- **`secret-scan` (on update)** — the hard gate `rules/agent/autonomy.md` names now
+  exists in `gate.just`: `just secret-scan` (commits in `base..HEAD`) and
+  `just secret-scan staged` (the index) refuse a tracked `.env` / `.env.*` other than
+  `.env.example`, then run gitleaks. It fails when gitleaks is missing or `base` does
+  not resolve. Not wired anywhere until you do (step 3).
 
 Hand-merge, in this order:
 
@@ -50,6 +55,12 @@ Hand-merge, in this order:
 2. Merge the `nolintlint` block into `.golangci.yml`, `PGH` and `enable_error_code`
    into `pyproject.toml`, the plugin import, `plugins` entry and rule into
    `eslint.config.js`, and install the plugin.
+3. **Wire `secret-scan`**: install gitleaks on every machine that commits and in CI
+   (`brew install gitleaks`, or a pinned release binary — not the gitleaks GitHub
+   Action, which needs a licence key for an organisation), run `just secret-scan` once
+   against your trunk and rotate anything it finds in history, then add `secret-scan`
+   to `check`, merge the two `secret-scan` commands of `lefthook.snippet.yml`, and run
+   `just base="$(just ci-base)" secret-scan` in a CI job.
 
 ### Added — installed copies fold in an update's pull request
 
