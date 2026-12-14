@@ -52,7 +52,7 @@ devDependency — see below, not a separate system install. `ts-web` /
 | `mutation-ci.yaml` | `.gitea/workflows/` or `.github/workflows/` | CI — **the gate** | runner, `timeout-minutes`, `working-directory` |
 
 ```bash
-npm i -D eslint typescript typescript-eslint globals vitest @eslint-community/eslint-plugin-eslint-comments
+npm i -D eslint typescript typescript-eslint globals vitest @eslint-community/eslint-plugin-eslint-comments@4
 npm i -D @stryker-mutator/core   # Tier 4 only
 ```
 

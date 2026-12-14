@@ -30,7 +30,7 @@ Same as `kit/ts` (Node.js >= 18 + npm) — see its Requirements section.
 | `lefthook.snippet.yml` | merge into root `lefthook.yml` | lefthook |
 
 ```bash
-npm i -D eslint typescript typescript-eslint globals vitest @types/node @eslint-community/eslint-plugin-eslint-comments
+npm i -D eslint typescript typescript-eslint globals vitest @types/node @eslint-community/eslint-plugin-eslint-comments@4
 ```
 
 ## What this chain cannot see

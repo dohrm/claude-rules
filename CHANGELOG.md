@@ -47,7 +47,8 @@ Hand-merge, in this order:
    rg -n '#!?\[allow\(' -g '*.rs' | rg -v 'reason\s*='
    rg -n '//\s*nolint' -g '*.go' | rg -v '//\s*nolint:\w[^ ]* +//'
    rg -nP '#\s*noqa(?!:)|#\s*type:\s*ignore(?!\[)' -g '*.py'
-   rg -n 'eslint-disable' -g '*.{ts,tsx,js}' | rg -v -- ' -- '
+   rg -nP '//\s*eslint-disable(-line|-next-line)?(\s|$)|/\*\s*(eslint(-disable(-line|-next-line)?|-enable|-env)?|exported|globals?)(\s|\*/)' \
+     -g '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}' | rg -v -- ' -- '
    ```
 
    Give each one its reason, or delete it, before the next `just rust-lint` (Rust is

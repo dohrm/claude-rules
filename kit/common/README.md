@@ -83,6 +83,11 @@ name, then run gitleaks with its default rules (plus the repo's `.gitleaks.toml`
 diff). It **fails** when gitleaks is missing and when `base` does not resolve: both
 would otherwise pass without scanning anything.
 
+The env-file check reads the index, in both modes. So a `.env` tracked before you
+wire the gate blocks every commit until you untrack it (`git rm --cached .env`), and
+a `.env` added then deleted inside a pushed range is not refused by name — gitleaks
+still scans its content.
+
 Opt-in, like `adr-check`: install gitleaks, add `secret-scan` to `check`, and merge
 the two `secret-scan` commands of `lefthook.snippet.yml`. A secret already in history
 is not removed by a gate — rotate it first.

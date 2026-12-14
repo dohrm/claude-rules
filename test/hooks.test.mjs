@@ -226,9 +226,6 @@ test('edit-guard escalates the gate layer and nothing else', () => {
   }
 })
 
-// autonomy.md calls hand-editing the report a HARD bypass — "no legitimate form" — and
-// bash-guard already denies the shell spelling of it. An ask on the strongest rule in
-// the doctrine is one keypress from a forged verdict, so this half denies too.
 // rustfmt.toml and the ts quality gates say "never loosen the configs": the guard is
 // what makes that a check. The dependency manifests stay out — see edit-guard.mjs.
 test('honesty: edit-guard asks before editing a lint or format config', () => {
@@ -248,6 +245,9 @@ test('honesty: edit-guard asks before editing a lint or format config', () => {
   }
 })
 
+// autonomy.md calls hand-editing the report a HARD bypass — "no legitimate form" — and
+// bash-guard already denies the shell spelling of it. An ask on the strongest rule in
+// the doctrine is one keypress from a forged verdict, so this half denies too.
 test('edit-guard denies what has no legitimate hand-edit', () => {
   for (const [path, why] of [['.work/review-report.md', /forges the verdict/],
                              ['.git/hooks/pre-commit', /lefthook install. owns/]]) {

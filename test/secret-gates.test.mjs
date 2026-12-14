@@ -22,7 +22,6 @@ const which = (cmd) => {
   return r.status === 0 ? r.stdout.trim() : null
 }
 const JUST = which('just')
-const GIT = which('git')
 
 const whyMissingJust = JUST ? false : 'just not installed'
 const whyMissing = whyMissingJust || (which('gitleaks') ? false : 'gitleaks not installed')
@@ -109,12 +108,16 @@ describe('secret-scan', { concurrency: 1 }, () => {
   })
 
   test('honesty: secret-scan fails when gitleaks is missing', { skip: whyMissingJust, timeout: TIMEOUT }, () => {
-    // A PATH with just, git and the POSIX base system — and no gitleaks.
+    // A PATH holding only the tools the recipe calls — no system dir, since a distro
+    // package (dnf, apt) installs gitleaks in /usr/bin beside them.
     const bin = mkdtempSync(join(tmpdir(), 'claude-rules-secret-bin-'))
     try {
-      symlinkSync(JUST, join(bin, 'just'))
-      symlinkSync(GIT, join(bin, 'git'))
-      const PATH = `${bin}:/usr/bin:/bin`
+      for (const tool of ['just', 'git', 'sh', 'grep', 'sed']) {
+        const path = which(tool)
+        assert.ok(path, `${tool} not found — this witness needs it`)
+        symlinkSync(path, join(bin, tool))
+      }
+      const PATH = bin
       const probe = spawnSync('sh', ['-c', 'command -v gitleaks'], { env: { PATH } })
       assert.notEqual(probe.status, 0, `the stripped PATH still finds gitleaks — this witness cannot run here (${PATH})`)
       withTmpRepo((dir) => {
