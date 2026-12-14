@@ -7,12 +7,14 @@
 import js from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   globalIgnores(['dist', 'coverage', 'src/api/generated', 'src/routeTree.gen.ts', '**/*.gen.ts']),
   {
     files: ['**/*.{ts,tsx}'],
+    plugins: { '@eslint-community/eslint-comments': comments },
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -34,6 +36,8 @@ export default defineConfig([
       '@typescript-eslint/no-implied-eval': 'error',
       'no-eval': 'error',
       eqeqeq: ['error', 'smart'],
+      // A suppression says why: `// eslint-disable-next-line <rule> -- <reason>`.
+      '@eslint-community/eslint-comments/require-description': 'error',
     },
   },
 ])

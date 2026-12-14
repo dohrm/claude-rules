@@ -23,9 +23,12 @@ linters:
     - errorlint     # %w when wrapping; errors.Is / errors.As, never == or a type switch
     - nilerr        # `return nil` right after `if err != nil`
     - exhaustive    # a switch on an enum names every value — `default` does not count
+    - nolintlint    # every //nolint names its linter and says why (settings below)
+  settings:
+    nolintlint:
+      require-explanation: true  # `//nolint:errcheck // why`, never a bare `//nolint:errcheck`
+      require-specific: true     # `//nolint:<linter>`, never a blanket `//nolint`
 
 formatters:
   enable:
     - gofmt
-
-# No `//nolint` without a reason on the same line.

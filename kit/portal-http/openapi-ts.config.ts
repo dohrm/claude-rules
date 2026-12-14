@@ -5,7 +5,8 @@
 // nothing auto-invalidates), request/response types, and request-body Zod schemas
 // from the backend OpenAPI spec into
 // `src/api/generated/`. That directory is NEVER hand-edited — it is rewritten on
-// every run and must sit in eslint `globalIgnores` + be excluded from tsconfig.
+// every run and sits in eslint `globalIgnores`. tsc still type-checks it through
+// the imports from `src`: a tsconfig `exclude` would not change that.
 //
 // Wiring (one-time):
 //   npm i -D @hey-api/openapi-ts

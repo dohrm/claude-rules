@@ -19,14 +19,15 @@ version, not by `go.mod`.
 
 | Recipe | Command | Config |
 |---|---|---|
-| `go-lint` | `golangci-lint run ./...` | `.golangci.yml` ← `golangci.base.yml` (gofmt, errcheck, staticcheck, govet, unused, gosec, bodyclose, sqlclosecheck, rowserrcheck, noctx, contextcheck, containedctx, errorlint, nilerr, exhaustive) |
+| `go-lint` | `golangci-lint run ./...` | `.golangci.yml` ← `golangci.base.yml` (gofmt, errcheck, staticcheck, govet, unused, gosec, bodyclose, sqlclosecheck, rowserrcheck, noctx, contextcheck, containedctx, errorlint, nilerr, exhaustive, nolintlint) |
 | `go-check` | `go test -race ./...` | — |
 | `go-check` | `go build ./...` | — |
 | `go-audit` | `govulncheck ./...` | — |
 | `go-cover` | `go test -coverprofile` + `go tool cover -func` | `.coverage-baseline` (CI ratchet only) |
 
-No `//nolint` or `staticcheck:ignore` without a reason on the same line.
-Never loosen `.golangci.yml` to pass.
+A `//nolint:<linter> // <reason>` names its linter and its reason — `nolintlint`
+refuses either missing. No `staticcheck:ignore` without a reason on the same line.
+Never loosen `.golangci.yml` to pass; `edit-guard`, when wired, asks before it changes.
 
 What golangci does not decide: prefer `internal/` (do not export at the
 module root unless intentional). Goroutine ownership, channels, slog and

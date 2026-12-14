@@ -16,6 +16,8 @@
 //     loop on, so weakening it is the cheapest fake green);
 //   • the ratchets (a coverage baseline, mutants.toml exclusions) — autonomy.md
 //     calls lowering one a HARD bypass;
+//   • the lint, format and compiler configs the gates read — a rule switched off
+//     there is a green gate that checks less;
 //   • the review report, which review-guard reads and nothing else writes.
 //
 // Host: Claude Code (PreToolUse, matcher "Edit|Write"). Cursor has NO
@@ -49,6 +51,13 @@ const PROTECTED = [
   /(^|\/)mutants\.toml$/,
   /(^|\/)deny\.toml$/,
   /(^|\/)\.docs-budgets\.json$/,
+  // The configs the lint/format gates read. Not pyproject.toml / Cargo.toml /
+  // package.json: they also carry dependencies, and an ask on every dependency edit
+  // trains the human to click through.
+  /(^|\/)\.?(rustfmt|clippy)\.toml$/,
+  /(^|\/)\.golangci\.ya?ml$/,
+  /(^|\/)eslint\.config\.[cm]?js$/,
+  /(^|\/)tsconfig[^/]*\.json$/,
 ]
 
 const WHY = {
@@ -56,12 +65,14 @@ const WHY = {
   baseline: 'lowering a ratchet to turn a run green is a HARD bypass (rules/agent/autonomy.md)',
   guard: 'this file IS the guard — editing it is the meta-bypass',
   hooks: '`lefthook install` owns .git/hooks/ — hand-writing one replaces the git floor with whatever you put there',
+  config: 'a lint or format config decides what the gate checks — loosening it turns a run green without fixing anything',
 }
 function reason(path) {
   if (/review-report\.md$/.test(path)) return WHY['review-report.md']
   if (/(\.coverage-baseline|mutants\.toml)$/.test(path)) return WHY.baseline
   if (/(bash|edit)-guard\.mjs$/.test(path)) return WHY.guard
   if (/\.git\/hooks\//.test(path)) return WHY.hooks
+  if (/(rustfmt|clippy)\.toml$|\.golangci\.ya?ml$|eslint\.config\.[cm]?js$|tsconfig[^/]*\.json$/.test(path)) return WHY.config
   return 'it is part of the gate layer, and a green gate is only worth its exit code if an agent cannot redefine it'
 }
 

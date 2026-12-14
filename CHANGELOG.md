@@ -12,6 +12,45 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Changed — stricter gates
+
+Every lint suppression now carries its reason, and the rule that says so is a gate in
+each language. `rust.just` and `edit-guard.mjs` reach you with the `update`; the
+configs below are copied, so their part waits for your hand merge.
+
+- **Rust (on update)**: `rust-lint` adds `-D clippy::allow_attributes_without_reason`
+  — an `#[allow(…)]` needs `reason = "…"`. `rust-check` runs
+  `cargo deny check bans licenses sources`: the shipped `[bans]` (`multiple-versions =
+  "warn"`, `wildcards = "allow"`) fails nothing new until you add a `[[bans.deny]]` entry.
+- **Go**: `golangci.base.yml` enables `nolintlint` (`require-explanation`,
+  `require-specific`) — `//nolint:<linter> // <reason>`.
+- **Python**: `pyproject.snippet.toml` adds `PGH` to ruff `select` and
+  `enable_error_code = ["ignore-without-code"]` to `[tool.mypy]`.
+- **TS**: the four eslint configs register `@eslint-community/eslint-plugin-eslint-comments`
+  with `require-description` — `// eslint-disable-next-line <rule> -- <reason>`.
+  **New dev dependency**: `npm i -D @eslint-community/eslint-plugin-eslint-comments@4`.
+- **`edit-guard` (on update)** asks before an edit to `rustfmt.toml`, `clippy.toml`,
+  `.golangci.yml`, `eslint.config.{js,mjs,cjs}` or `tsconfig*.json`.
+- `portal-http/openapi-ts.config.ts` no longer claims the generated client is excluded
+  from tsconfig: it is type-checked through its imports, which an `exclude` cannot stop.
+
+Hand-merge, in this order:
+
+1. **Measure the bare suppressions first** — a downstream repo had dozens:
+
+   ```bash
+   rg -n '#!?\[allow\(' -g '*.rs' | rg -v 'reason\s*='
+   rg -n '//\s*nolint' -g '*.go' | rg -v '//\s*nolint:\w[^ ]* +//'
+   rg -nP '#\s*noqa(?!:)|#\s*type:\s*ignore(?!\[)' -g '*.py'
+   rg -n 'eslint-disable' -g '*.{ts,tsx,js}' | rg -v -- ' -- '
+   ```
+
+   Give each one its reason, or delete it, before the next `just rust-lint` (Rust is
+   stricter as soon as you update) and before merging the configs below.
+2. Merge the `nolintlint` block into `.golangci.yml`, `PGH` and `enable_error_code`
+   into `pyproject.toml`, the plugin import, `plugins` entry and rule into
+   `eslint.config.js`, and install the plugin.
+
 ### Added — installed copies fold in an update's pull request
 
 The next `update` adds a managed block to the root `.gitattributes` (creating the file

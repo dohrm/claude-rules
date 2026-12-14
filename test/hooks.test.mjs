@@ -229,6 +229,24 @@ test('edit-guard escalates the gate layer and nothing else', () => {
 // autonomy.md calls hand-editing the report a HARD bypass — "no legitimate form" — and
 // bash-guard already denies the shell spelling of it. An ask on the strongest rule in
 // the doctrine is one keypress from a forged verdict, so this half denies too.
+// rustfmt.toml and the ts quality gates say "never loosen the configs": the guard is
+// what makes that a check. The dependency manifests stay out — see edit-guard.mjs.
+test('honesty: edit-guard asks before editing a lint or format config', () => {
+  for (const p of ['api/rustfmt.toml', 'api/.rustfmt.toml', 'api/clippy.toml', 'api/.golangci.yml',
+    'apps/web/eslint.config.js', 'eslint.config.mjs', 'tools/eslint.config.cjs',
+    'apps/web/tsconfig.json', 'apps/web/tsconfig.app.json']) {
+    const r = edit(p)
+    assert.equal(r.status, 0, `${p}: edit-guard asks, it never denies`)
+    assert.equal(decision(r.out), 'ask', `${p}: not escalated`)
+    assert.match(r.out, /loosening it turns a run green/, `${p}: no reason given`)
+  }
+  for (const p of ['api/pyproject.toml', 'api/Cargo.toml', 'apps/web/package.json', 'docs/tsconfig-notes.md']) {
+    const r = edit(p)
+    assert.equal(r.status, 0)
+    assert.equal(r.out.trim(), '', `${p}: a dependency manifest is not escalated`)
+  }
+})
+
 test('edit-guard denies what has no legitimate hand-edit', () => {
   for (const [path, why] of [['.work/review-report.md', /forges the verdict/],
                              ['.git/hooks/pre-commit', /lefthook install. owns/]]) {

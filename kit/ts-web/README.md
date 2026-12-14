@@ -13,7 +13,7 @@ derives `ts_web_dir` from the lock. Pair with profiles `react` and
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just ts-web-lint` | 1 | pre-commit | `eslint .` (floor + react-hooks + jsx-a11y) |
+| `just ts-web-lint` | 1 | pre-commit | `eslint .` (floor + react-hooks + jsx-a11y + eslint-comments) |
 | `just ts-web-check` | 2 | pre-push, `just check` | ts-web-lint · `tsc --noEmit` · `vitest run` |
 | `just ts-web-mutate` | 3 | coherent block, never a hook | `stryker run --incremental` |
 
@@ -32,7 +32,7 @@ Same as `kit/ts` (Node.js >= 18 + npm) — see its Requirements section.
 ```bash
 # eslint 9: eslint-plugin-jsx-a11y 6.10 refuses eslint 10 (peer range). Lift it with jsx-a11y.
 npm i -D eslint@9 @eslint/js@9 typescript typescript-eslint globals vitest
-npm i -D eslint-plugin-react-hooks@7 eslint-plugin-jsx-a11y@6
+npm i -D eslint-plugin-react-hooks@7 eslint-plugin-jsx-a11y@6 @eslint-community/eslint-plugin-eslint-comments@4
 npm i react
 ```
 

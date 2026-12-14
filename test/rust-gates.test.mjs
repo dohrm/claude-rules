@@ -237,6 +237,25 @@ describe('rust quality gates', { concurrency: 1 }, () => {
     })
   })
 
+  test('honesty: rust-lint fails on #[allow] without reason', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, GREEN_LIB.replace('pub fn add_one', '#[allow(dead_code)]\npub fn add_one'))
+      const r = runJust(dir, 'rust-lint')
+      assert.notEqual(r.status, 0, `a bare #[allow] must fail rust-lint:\n${r.out}`)
+      assert.match(r.out, /allow_attributes_without_reason|without specifying a reason/)
+    })
+  })
+
+  test('honesty: rust-lint passes #[allow] with reason', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, GREEN_LIB.replace('pub fn add_one', '#[allow(dead_code, reason = "witness")]\npub fn add_one'))
+      const r = runJust(dir, 'rust-lint')
+      assert.equal(r.status, 0, `an #[allow] with its reason must pass rust-lint:\n${r.out}`)
+    })
+  })
+
   test('just rust-check fails when a unit test fails', {
     skip: skipCheck,
     timeout: TIMEOUT,
@@ -280,6 +299,31 @@ describe('rust quality gates', { concurrency: 1 }, () => {
       const r = runJust(dir, 'rust-check')
       assert.notEqual(r.status, 0, `GPL must fail cargo deny:\n${r.out}`)
       assert.match(r.out, /failed to satisfy license|unlicensed-or-disallowed|GPL-3\.0-only/)
+    })
+  })
+
+  // deny.toml ships `[bans]`; a repo that lists a crate under `bans.deny` must see
+  // rust-check refuse it, so the `bans` check has to run at all.
+  test('honesty: rust-check fails on a crate listed in bans.deny', { skip: skipCheck, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(
+        dir,
+        'api/vendor/banned_probe/Cargo.toml',
+        '[package]\nname = "banned_probe"\nversion = "0.1.0"\nedition = "2021"\nlicense = "MIT"\npublish = false\n',
+      )
+      write(dir, 'api/vendor/banned_probe/src/lib.rs', 'pub fn mark() {}\n')
+      write(
+        dir,
+        'api/Cargo.toml',
+        readFileSync(join(FIXTURE, 'Cargo.toml'), 'utf8') + 'banned_probe = { path = "vendor/banned_probe" }\n',
+      )
+      write(dir, LIB, GREEN_LIB.replace('    n + 1', '    banned_probe::mark();\n    n + 1'))
+      write(dir, 'api/deny.toml', readFileSync(join(dir, 'api/deny.toml'), 'utf8') + '\n[[bans.deny]]\ncrate = "banned_probe"\n')
+      const r = runJust(dir, 'rust-check')
+      assert.notEqual(r.status, 0, `a crate in bans.deny must fail rust-check:\n${r.out}`)
+      assert.match(r.out, /banned_probe/)
+      assert.match(r.out, /banned|explicitly banned/)
     })
   })
 

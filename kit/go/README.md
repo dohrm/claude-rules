@@ -17,7 +17,7 @@ runs `just go-check`.
 
 | Recipe | Tier | When | What it runs |
 |---|---|---|---|
-| `just go-lint` | 1 | pre-commit | `golangci-lint run ./...` (gofmt + errcheck + staticcheck + govet + unused + gosec + lifecycle/context: bodyclose, sqlclosecheck, rowserrcheck, noctx, contextcheck, containedctx, errorlint, nilerr, exhaustive) |
+| `just go-lint` | 1 | pre-commit | `golangci-lint run ./...` (gofmt + errcheck + staticcheck + govet + unused + gosec + lifecycle/context: bodyclose, sqlclosecheck, rowserrcheck, noctx, contextcheck, containedctx, errorlint, nilerr, exhaustive · nolintlint: every `//nolint` names its linter and its reason) |
 | `just go-check` | 2 | pre-push, `just check` | go-lint · `go test -race ./...` · `go build ./...` · `go-audit` if `go.sum` changed |
 | `just go-audit` | 2 | `go-check` when `go.sum` changed; a schedule | `govulncheck ./...` |
 | `just go-cover` | 3 | coherent block, never a hook | `go test -coverprofile` + `go tool cover -func` — the map, not the verdict |
