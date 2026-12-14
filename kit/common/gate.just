@@ -675,7 +675,7 @@ secret-scan mode="range":
     set -eu
     tracked=$(git ls-files -- ':(glob,icase)**/.env' ':(glob,icase)**/.env.*' | grep -v -i -E '(^|/)\.env\.example$' || true)
     if [ -n "$tracked" ]; then
-        echo "secret-scan: env file(s) tracked by git — untrack them (git rm --cached <file>) and keep only .env.example:" >&2
+        echo "secret-scan: env file(s) tracked by git — untrack them (git rm --cached <file>); a template (.env.sample, .env.dist…) becomes .env.example (git mv), the one name the gate keeps:" >&2
         printf '%s\n' "$tracked" | sed 's/^/  /' >&2
         exit 1
     fi
