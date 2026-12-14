@@ -73,7 +73,7 @@ apt install mold               # or: brew install mold
 
 `rust-fmt.sh` is a **special case**: only when a generated member crate
 must be skipped (`cargo fmt --all` would fight the generator). Swap the
-fmt line in the root justfile and add `#![allow(clippy::all, reason = "generated")]` on that
+fmt line in the root justfile and add `#![allow(clippy::all, clippy::restriction, reason = "generated")]` on that
 crate. Most repos never need it.
 
 ## Tier 4 economics — what actually costs the time

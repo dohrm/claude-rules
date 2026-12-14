@@ -52,6 +52,10 @@ Hand-merge, in this order:
 
    Give each one its reason, or delete it, before the next `just rust-lint` (Rust is
    stricter as soon as you update) and before merging the configs below.
+   A generated Rust member crate is the exception: its header becomes
+   `#![allow(clippy::all, clippy::restriction, reason = "generated")]` —
+   `clippy::all` holds no restriction lint, so the old header let neither a
+   generator's bare `#[allow]` nor its `unwrap` through.
 2. Merge the `nolintlint` block into `.golangci.yml`, `PGH` and `enable_error_code`
    into `pyproject.toml`, the plugin import, `plugins` entry and rule into
    `eslint.config.js`, and install the plugin.

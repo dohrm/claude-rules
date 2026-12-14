@@ -237,6 +237,20 @@ describe('rust quality gates', { concurrency: 1 }, () => {
     })
   })
 
+  // The README's header for a generated crate must hold against every flag rust-lint
+  // passes: `clippy::all` holds no restriction lint, so it alone lets neither a
+  // generator's bare `#[allow]` nor its `unwrap` through.
+  test('just rust-lint passes a generated crate under the README header', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      write(dir, LIB, '#![allow(clippy::all, clippy::restriction, reason = "generated")]\n\n'
+        + GREEN_LIB
+        + '\n#[allow(dead_code)]\npub fn generated(v: Option<u8>) -> u8 {\n    v.unwrap()\n}\n')
+      const r = runJust(dir, 'rust-lint')
+      assert.equal(r.status, 0, `the documented generated-crate header must pass rust-lint:\n${r.out}`)
+    })
+  })
+
   test('honesty: rust-lint fails on #[allow] without reason', { skip: skipLint, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assemble(dir)
