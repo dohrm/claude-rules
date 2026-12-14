@@ -322,8 +322,9 @@ describe('rust quality gates', { concurrency: 1 }, () => {
       write(dir, 'api/deny.toml', readFileSync(join(dir, 'api/deny.toml'), 'utf8') + '\n[[bans.deny]]\ncrate = "banned_probe"\n')
       const r = runJust(dir, 'rust-check')
       assert.notEqual(r.status, 0, `a crate in bans.deny must fail rust-check:\n${r.out}`)
-      assert.match(r.out, /banned_probe/)
-      assert.match(r.out, /banned|explicitly banned/)
+      // cargo-deny's own diagnostic code, not the crate name: `Compiling banned_probe`
+      // would match any rust-check failure after the probe built.
+      assert.match(r.out, /error\[banned\]/)
     })
   })
 

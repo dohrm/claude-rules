@@ -234,6 +234,7 @@ test('edit-guard escalates the gate layer and nothing else', () => {
 test('honesty: edit-guard asks before editing a lint or format config', () => {
   for (const p of ['api/rustfmt.toml', 'api/.rustfmt.toml', 'api/clippy.toml', 'api/.golangci.yml',
     'apps/web/eslint.config.js', 'eslint.config.mjs', 'tools/eslint.config.cjs',
+    'eslint.config.ts', 'apps/web/eslint.config.mts', 'eslint.config.cts',
     'apps/web/tsconfig.json', 'apps/web/tsconfig.app.json']) {
     const r = edit(p)
     assert.equal(r.status, 0, `${p}: edit-guard asks, it never denies`)

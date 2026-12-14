@@ -56,7 +56,7 @@ const PROTECTED = [
   // trains the human to click through.
   /(^|\/)\.?(rustfmt|clippy)\.toml$/,
   /(^|\/)\.golangci\.ya?ml$/,
-  /(^|\/)eslint\.config\.[cm]?js$/,
+  /(^|\/)eslint\.config\.[cm]?[jt]s$/,
   /(^|\/)tsconfig[^/]*\.json$/,
 ]
 
@@ -72,7 +72,7 @@ function reason(path) {
   if (/(\.coverage-baseline|mutants\.toml)$/.test(path)) return WHY.baseline
   if (/(bash|edit)-guard\.mjs$/.test(path)) return WHY.guard
   if (/\.git\/hooks\//.test(path)) return WHY.hooks
-  if (/(rustfmt|clippy)\.toml$|\.golangci\.ya?ml$|eslint\.config\.[cm]?js$|tsconfig[^/]*\.json$/.test(path)) return WHY.config
+  if (/(rustfmt|clippy)\.toml$|\.golangci\.ya?ml$|eslint\.config\.[cm]?[jt]s$|tsconfig[^/]*\.json$/.test(path)) return WHY.config
   return 'it is part of the gate layer, and a green gate is only worth its exit code if an agent cannot redefine it'
 }
 

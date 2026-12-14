@@ -30,7 +30,7 @@ configs below are copied, so their part waits for your hand merge.
   with `require-description` — `// eslint-disable-next-line <rule> -- <reason>`.
   **New dev dependency**: `npm i -D @eslint-community/eslint-plugin-eslint-comments@4`.
 - **`edit-guard` (on update)** asks before an edit to `rustfmt.toml`, `clippy.toml`,
-  `.golangci.yml`, `eslint.config.{js,mjs,cjs}` or `tsconfig*.json`.
+  `.golangci.yml`, `eslint.config.{js,mjs,cjs,ts,mts,cts}` or `tsconfig*.json`.
 - `portal-http/openapi-ts.config.ts` no longer claims the generated client is excluded
   from tsconfig: it is type-checked through its imports, which an `exclude` cannot stop.
 - **`secret-scan` (on update)** — the hard gate `rules/agent/autonomy.md` names now
