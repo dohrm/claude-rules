@@ -41,6 +41,10 @@ See [the sharing contract](docs/agent-sharing.md) for alias, scope and ownership
 - Keep the split honest: a new **convention** → `rules/`; a new **check** → `kit/`;
   a repeatable **procedure/methodology** → `skills/` (a `SKILL.md` dir); an **agent**
   only when the work needs its own context/tools (else a skill is lighter); otherwise it's a rule.
+- A rule statement a recipe enforces carries `Check: \`just <recipe>\`` on its own
+  line, under that statement; the prose a check covers leaves the rule, which keeps the
+  why and the judgment cases. `test/check-lines.test.mjs` fails on a malformed line or
+  a recipe no `kit/**/*.just` defines.
 - Agents stay thin: they inherit the consuming repo's `CLAUDE.md` (and its imported
   rules), so never restate conventions inside an agent prompt.
 - The installer never merges build config — kit wiring is manual and documented.
