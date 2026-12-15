@@ -1,0 +1,11 @@
+# Witness workspace for `just rust-arch`. Path crates only, so `cargo metadata`
+# needs no network: `vendor/sqlx` stands in for the real driver by package name,
+# `vendor/orm` for a wrapper that pulls it in.
+# See test/rust-gates.test.mjs.
+[workspace]
+resolver = "2"
+members = ["domain", "adapter"]
+exclude = ["vendor"]
+
+[workspace.metadata.hexagonal]
+core = ["domain"]

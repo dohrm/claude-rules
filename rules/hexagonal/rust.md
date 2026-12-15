@@ -4,30 +4,24 @@ paths:
 title: "Hexagonal Architecture — Rust"
 ---
 
-Port/adapter patterns, leaky-abstraction checks, and the inward-only cut:
-`hexagonal/principle.md`. This file is the Rust crate surface only.
+The cut and its why: `hexagonal/principle.md`. This file is the Rust crate surface.
 
-## Allowed dependencies in core
+The core is the workspace members named in the root `Cargo.toml`,
+`[workspace.metadata.hexagonal] core = ["domain"]`. No core crate reaches an
+infrastructure crate or a non-core member, through any normal or build dependency,
+optional or renamed; the forbidden crates are listed in `hexagonal-check.mjs`.
+A test may still drive an adapter: dev-dependencies are not checked.
+Check: `just rust-arch`
 
-- `serde` — serialization traits and derive macros only (format-agnostic)
-- `thiserror` — typed error definitions
-- `async-trait` — async port definitions
-- `uuid`, `chrono` — value objects
-- `http` — HTTP types as pure value objects (`StatusCode`, `Uri`, `HeaderMap`…) — **not** as a client
+What the core may use, and why:
 
-If a `#[derive]` needs a wire-only crate (e.g. `utoipa::ToSchema`), gate it behind an optional Cargo feature on the core crate; enable that feature from the adapter or entrypoint that owns OpenAPI — never pull it into core's default deps.
+- `serde` derives carry no format: the adapter picks JSON or BSON.
+- `thiserror` for errors a caller can match; `async-trait` for async ports.
+- `uuid`, `chrono` as value objects; `http` types (`StatusCode`, `Uri`) as values, never a client.
 
-## Forbidden in core
+A wire-only derive (`utoipa::ToSchema`) goes on the adapter's DTO, not behind a core
+feature: the check walks every feature, and utoipa pulls `serde_json`. An opaque JSON
+document as a real domain concept is an ADR, not a convenience escape.
 
-- `serde_json`, `serde_bson`, `quick-xml` — format-specific serialization (belongs in infra). `serde_json::Value` as a domain field is the same default: typed shape, not an untyped blob. An opaque JSON document as a real domain concept is an ADR, not a convenience escape.
-- `mongodb`, `sqlx`, `diesel` — database drivers
-- `axum`, `actix`, `rocket` — web frameworks
-- `reqwest`, `hyper` — HTTP clients
-- `jsonwebtoken`, `openidconnect` — auth implementations
-- `anyhow` — not allowed in port (trait) signatures
-
-## Cargo.toml Checklist
-
-- [ ] Core crate has no infra dependencies
-- [ ] No `use mongodb::` / `use axum::` / `use sqlx::` / `use reqwest::` in core
-- [ ] Port signatures use typed errors (`thiserror`), not `anyhow` or `Box<dyn Error>`
+Port signatures use typed errors, never `anyhow` or `Box<dyn Error>`: a caller cannot
+match an opaque error, so such a port has no error contract.

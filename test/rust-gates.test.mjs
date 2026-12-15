@@ -385,3 +385,95 @@ describe('rust quality gates', { concurrency: 1 }, () => {
     })
   })
 })
+
+// `just rust-arch` over `cargo metadata`: the workspace declares its core, and the
+// core reaches no infrastructure crate and no adapter member. Path crates only — the
+// `sqlx` here is a local stand-in, matched by package name — so it runs offline.
+const ARCH_FIXTURE = join(REPO, 'test', 'fixtures', 'rust-arch')
+const DOMAIN = 'ws/domain/Cargo.toml'
+const DOMAIN_TOML = readFileSync(join(ARCH_FIXTURE, 'domain/Cargo.toml'), 'utf8')
+const skipArch = missing('just', ['--version']) ? 'just not installed'
+  : missing('cargo', ['--version']) ? 'cargo not installed'
+  : false
+
+const assembleArch = (dir) => {
+  mkdirSync(join(dir, '.dev/kit/rust'), { recursive: true })
+  for (const f of ['rust.just', 'hexagonal-check.mjs']) {
+    writeFileSync(join(dir, '.dev/kit/rust', f), readFileSync(join(KIT_RUST, f)))
+  }
+  cpSync(ARCH_FIXTURE, join(dir, 'ws'), { recursive: true })
+  writeFileSync(
+    join(dir, 'justfile'),
+    'set allow-duplicate-recipes := true\nset allow-duplicate-variables := true\n'
+      + "import '.dev/kit/rust/rust.just'\n"
+      + 'rust_dir := "ws"\n',
+  )
+}
+
+const runArch = (dir) => {
+  const r = spawnSync('just', ['rust-arch'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CARGO_NET_OFFLINE: 'true' },
+  })
+  if (r.error) throw r.error
+  return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
+}
+
+const domainDeps = (dir, deps, dev = '') => write(
+  dir,
+  DOMAIN,
+  DOMAIN_TOML.replace('[dependencies]\n', `[dependencies]\n${deps}`) + (dev && `\n[dev-dependencies]\n${dev}`),
+)
+
+describe('rust-arch boundary check', { concurrency: 1 }, () => {
+  test('arch: rust-arch fails without a declared core', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      const root = join(dir, 'ws/Cargo.toml')
+      writeFileSync(root, readFileSync(root, 'utf8').replace(/\[workspace\.metadata\.hexagonal\][^[]*/, ''))
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /no core declared/)
+      assert.match(r.out, /\[workspace\.metadata\.hexagonal\]/)
+    })
+  })
+
+  test('arch: rust-arch fails on a forbidden crate behind an optional renamed dependency', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, 'db = { package = "sqlx", path = "../vendor/sqlx", optional = true }\n')
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate: domain → sqlx/)
+      // Transitive: the wrapper is not forbidden, what it pulls in is.
+      domainDeps(dir, 'store = { package = "orm", path = "../vendor/orm", optional = true }\n')
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate: domain → orm → sqlx/)
+    })
+  })
+
+  test('arch: rust-arch fails when core depends on an adapter member', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      // The adapter stops depending on the domain, else cargo refuses the cycle.
+      const adapter = join(dir, 'ws/adapter/Cargo.toml')
+      writeFileSync(adapter, readFileSync(adapter, 'utf8').replace(/^domain = .*\n/m, ''))
+      domainDeps(dir, 'adapter = { path = "../adapter" }\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches adapter, a non-core workspace member/)
+    })
+  })
+
+  test('arch: rust-arch passes a clean core with a dev-dependency on an adapter', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, '', 'adapter = { path = "../adapter" }\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /rust-arch: core domain — no infrastructure crate, no adapter member/)
+    })
+  })
+})

@@ -18,6 +18,7 @@ runs `just rust-check`.
 | `just rust-lint` | 1 | pre-commit | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` + `dbg_macro` `todo` `unimplemented` `undocumented_unsafe_blocks` `allow_attributes_without_reason` · `cargo clippy --workspace --lib --bins` + `unwrap_used` `expect_used` `panic` `string_slice` |
 | `just rust-check` | 2 | pre-push, `just check` | rust-lint · `cargo test --workspace` · `cargo deny check bans licenses sources` · `cargo machete --skip-target-dir` · `rust-audit` if `Cargo.lock` changed |
 | `just rust-audit` | 2 | `rust-check` when `Cargo.lock` changed; a schedule | `cargo deny check advisories` |
+| `just rust-arch` | 2 | opt-in: add it to `check` | `hexagonal-check.mjs` over `cargo metadata --all-features`: the declared core reaches no infrastructure crate, no adapter member |
 | `just rust-mutate` | 3 | coherent block, never a hook | `cargo mutants --in-diff -j {{mutate_jobs}} {{mutate_args}}` against `{{base}}...HEAD` |
 
 `cargo build` is not a separate line: clippy and `cargo test` already
@@ -36,6 +37,16 @@ every check turns unrelated PRs red. To ignore an advisory or add a flag, overri
 the `rust_audit` variable, not the recipe: both recipes run it. A `Cargo.lock` you do
 not commit never reads as changed, so the gate never audits it.
 `licenses` and `sources` stay in `rust-check`: they are a function of the lock.
+
+`rust-arch` is the dependency rule of `rules/hexagonal/`. It needs the core
+declared in `<rust_dir>/Cargo.toml` — `[workspace.metadata.hexagonal] core =
+["domain"]`, workspace member names — and **fails without it**: a check that found
+no core would pass having checked nothing. From each core member it walks every
+normal and build dependency, transitively, with all features on, by package name
+(so `db = { package = "sqlx", optional = true }` is sqlx), and fails on a crate of
+the script's forbidden list or on a non-core member. Dev-dependencies are skipped
+edge by edge, so a core test may use an adapter. cargo-deny's `wrappers` was not
+enough: it sees the direct parent only. Needs `node` (>= 18) and nothing else.
 
 ## Requirements
 
