@@ -20,7 +20,7 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   that declaration, and when a core member reaches a forbidden infrastructure crate
   (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, by
   package name. Each core member is resolved alone with every feature on except those
-  named in `wire-features` — declare there the optional feature behind a
+  named in `wire-features`, and those that include one — declare there the optional feature behind a
   `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. Dev-dependencies are
   not checked. Needs `node`.
 - **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check

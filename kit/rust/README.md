@@ -43,7 +43,7 @@ declared in `<rust_dir>/Cargo.toml` — `[workspace.metadata.hexagonal] core =
 ["domain"]`, workspace member names — and **fails without it**: a check that found
 no core would pass having checked nothing. `wire-features = ["openapi"]` names the
 core features only an adapter turns on (a `utoipa::ToSchema` derive); every other
-feature is enabled. Each core member is resolved alone with `cargo tree -p`, on every
+feature is enabled, except one that includes a wire feature (`default`, `full`). Each core member is resolved alone with `cargo tree -p`, on every
 target — one workspace graph would unify an adapter's features into the core's — and
 every normal and build dependency is walked, transitively, by package name (so
 `db = { package = "sqlx", optional = true }` is sqlx). It fails on a crate of the

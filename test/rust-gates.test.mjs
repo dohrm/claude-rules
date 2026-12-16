@@ -509,6 +509,10 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
       r = runArch(dir)
       assert.equal(r.status, 0, r.out)
       assert.match(r.out, /wire features openapi off/)
+      // Neither `default` nor an umbrella feature turns it back on.
+      domainDeps(dir, 'utoipa = { path = "../vendor/utoipa", optional = true }\n', '\n[features]\ndefault = ["full"]\nfull = ["openapi"]\nopenapi = ["dep:utoipa"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
     })
   })
 

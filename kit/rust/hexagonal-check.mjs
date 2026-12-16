@@ -62,16 +62,30 @@ const unknown = core.filter((n) => !members.has(n))
 if (unknown.length) {
   fail(1, `core names ${unknown.join(', ')}, not a workspace member (members: ${[...members.keys()].join(', ')})`)
 }
-if (!Array.isArray(wire)) fail(1, 'wire-features must be a list of feature names')
+if (!Array.isArray(wire) || !wire.every((f) => typeof f === 'string')) {
+  fail(1, 'wire-features must be a list of feature names')
+}
 // A misspelt wire feature would be switched ON, and its red would blame the crate.
-const stray = wire.filter((f) => !core.some((n) => f in members.get(n).features))
+const stray = wire.filter((f) => !core.some((n) => Object.hasOwn(members.get(n).features, f)))
 if (stray.length) fail(1, `wire-features names ${stray.join(', ')}, a feature of no core member`)
 
 const violations = []
+// A feature that includes a wire feature — `default`, an umbrella `full` — would turn
+// it back on, so it is off too — and a dependency only such a feature names directly
+// (`full = ["openapi", "dep:x"]`) is not walked. Only plain names include features:
+// `dep:x` and `x/feat` entries name dependencies.
+const reachesWire = (table, f, seen = new Set()) => {
+  if (wire.includes(f)) return true
+  if (seen.has(f)) return false
+  seen.add(f)
+  return (table[f] ?? []).some((e) => !/[:/]/.test(e) && reachesWire(table, e, seen))
+}
+
 for (const name of core) {
-  const features = Object.keys(members.get(name).features).filter((f) => !wire.includes(f))
+  const table = members.get(name).features
+  const features = Object.keys(table).filter((f) => !reachesWire(table, f))
   const tree = cargo([
-    'tree', '-p', name, '-e', 'normal,build', '--target', 'all',
+    'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
     '--prefix', 'depth', '--format', '{p}',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
