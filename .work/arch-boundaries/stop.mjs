@@ -13,6 +13,8 @@ const WITNESSES = [
   'arch: rust-arch fails on a forbidden crate behind an optional renamed dependency',
   'arch: rust-arch fails when core depends on an adapter member',
   'arch: rust-arch passes a clean core with a dev-dependency on an adapter',
+  'arch: rust-arch passes a clean core when an adapter enables a feature that pulls a forbidden crate',
+  'arch: rust-arch passes a declared wire feature that pulls serde_json',
   'arch: ts-web-arch fails on a cross-feature import',
   'arch: ts-web-arch fails when ui imports a feature',
   'arch: ts-web-arch fails on the generated client imported outside a feature api',
