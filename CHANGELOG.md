@@ -45,6 +45,16 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   only. No new tool.
 - **`rules/hexagonal/go.md`** drops the dependency diagram and the core's forbidden
   list the check now carries.
+- **`just python-arch` (on update, opt-in)** — the hexagonal dependency rule as a
+  gate: `uv add --dev "import-linter>=2.17"`, merge `[tool.importlinter]` from
+  `.dev/kit/python/pyproject.snippet.toml` into your `pyproject.toml`, replace
+  `your_package` (and `domain` / `adapters` if yours differ), then add `python-arch` to
+  your `check` recipe. It fails without a contract, on a contract module that does not
+  exist, and when the domain imports the adapters or a framework, driver or SDK root
+  (`fastapi`, `sqlalchemy`, `httpx`, `boto3`…), directly or through another module.
+- **`rules/hexagonal/python.md`** allows Pydantic in the domain and drops the diagram
+  and the forbidden list the check now carries; the `rules/api/python.md` example
+  splits the domain model from the router.
 
 ### Changed — stricter gates
 

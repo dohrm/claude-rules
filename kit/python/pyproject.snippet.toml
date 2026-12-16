@@ -9,6 +9,7 @@
 #
 # The dev tooling belongs in a dev group, never in the runtime dependencies:
 #   uv add --dev ruff mypy pytest pytest-cov pip-audit deptry
+#   uv add --dev "import-linter>=2.17"   # only if you wire python-arch
 #   uv add --dev mutmut          # Tier 4 only, see python-mutate
 
 # ── Interpreter ────────────────────────────────────────────────────────────
@@ -108,3 +109,43 @@ ignore = []
 [tool.mutmut]
 source_paths = ["src"]                              # ADAPT
 pytest_add_cli_args_test_selection = ["tests"]      # ADAPT
+
+# ── import-linter — the hexagonal dependency rule (`just python-arch`, opt-in) ──
+# The contracts below ARE the core's declaration: `source_modules` is the domain,
+# `forbidden_modules` what it never imports. Replace `your_package` with your
+# root package (and `domain` / `adapters` if yours are named otherwise): a module
+# that does not exist fails the check, it never passes having checked nothing.
+# Transitive: a domain that reaches sqlalchemy through a helper module is caught.
+# Rule and its why: rules/hexagonal/python.md.
+[tool.importlinter]
+root_package = "your_package"           # ADAPT
+include_external_packages = true        # so third-party roots can be forbidden
+
+[[tool.importlinter.contracts]]
+name = "hexagonal: the domain never imports an adapter"
+type = "forbidden"
+source_modules = ["your_package.domain"]        # ADAPT
+forbidden_modules = ["your_package.adapters"]   # ADAPT
+broken_contract_guidance = """
+The domain declares ports (typing.Protocol); adapters implement them and
+main.py wires them. Move the import to the adapter or the composition root
+(rules/hexagonal/python.md)."""
+
+[[tool.importlinter.contracts]]
+name = "hexagonal: the domain imports no framework, driver or SDK"
+type = "forbidden"
+source_modules = ["your_package.domain"]        # ADAPT
+# Pydantic is NOT here on purpose: a core model may be a BaseModel
+# (rules/hexagonal/python.md). Add your own drivers; never remove one to pass.
+forbidden_modules = [
+    "fastapi", "starlette", "uvicorn", "flask", "django",       # HTTP frameworks
+    "httpx", "requests", "aiohttp", "grpc",                     # clients and transports
+    "sqlalchemy", "alembic", "psycopg", "psycopg2", "asyncpg",  # databases
+    "pymongo", "motor", "redis",
+    "celery", "aiokafka", "confluent_kafka",                    # queues
+    "boto3", "botocore",                                        # cloud SDKs
+]
+broken_contract_guidance = """
+A driver or framework in the domain means the business rule cannot be tested
+without infrastructure. Put it behind a port the domain owns and implement it
+in an adapter (rules/hexagonal/python.md)."""

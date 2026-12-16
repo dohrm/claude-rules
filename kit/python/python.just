@@ -37,6 +37,16 @@ python-check: python-lint && (_audit-gate python_dir "uv.lock" python_audit)
     cd {{python_dir}} && uv run --locked pytest
     cd {{python_dir}} && uv run --locked deptry .
 
+# The hexagonal dependency rule, opt-in: add `python-arch` to your `check` recipe.
+# The import-linter contracts in {{python_dir}}/pyproject.toml are the declaration —
+# which module is the domain, which imports it may not make — so the recipe fails
+# when [tool.importlinter] holds no contract: a green over no contract checked
+# nothing. import-linter itself fails on a module that does not exist. The forbidden
+# list and its why are in pyproject.snippet.toml. Needs: uv add --dev import-linter.
+python-arch:
+    @cd {{python_dir}} && uv run --locked python -c 'import sys, tomllib; sys.exit(0 if tomllib.load(open("pyproject.toml", "rb")).get("tool", {}).get("importlinter", {}).get("contracts") else 1)' || { echo "python-arch: no import-linter contract in {{python_dir}}/pyproject.toml. Merge [tool.importlinter] from .dev/kit/python/pyproject.snippet.toml and point its contracts at your domain package (rules/hexagonal/python.md)." >&2; exit 1; }
+    cd {{python_dir}} && uv run --locked lint-imports --no-cache pyproject.toml
+
 # Time-dependent: its verdict moves with the advisory database, not with the diff.
 # Override `python_audit` (e.g. `--ignore-vuln <id>`), never the recipe: `python-check`
 # runs the same command when uv.lock changed.

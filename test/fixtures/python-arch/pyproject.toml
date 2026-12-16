@@ -1,0 +1,19 @@
+# Witness package for `just python-arch`. The [tool.importlinter] tables are not
+# here: test/python-gates.test.mjs appends the shipped ones from
+# kit/python/pyproject.snippet.toml, with `your_package` filled as a consumer would.
+# The adapter imports sqlalchemy without installing it: import-linter reads
+# imports statically, so the witness stays small.
+[project]
+name = "gate-arch"
+version = "0.1.0"
+description = "Witness package for python-arch"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["import-linter==2.17"]
