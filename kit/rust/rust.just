@@ -52,7 +52,8 @@ rust-audit:
     cd {{rust_dir}} && {{rust_audit}}
 
 # Opt-in, like `adr-check`: add `rust-arch` to `check` in the root justfile once the
-# workspace declares its core (`[workspace.metadata.hexagonal] core = [...]`). It
+# workspace declares its core (`[workspace.metadata.hexagonal] core = [...]`, and
+# `wire-features` when an adapter turns on a core feature). It
 # fails when that declaration is missing. The why and the forbidden crates are in
 # hexagonal-check.mjs, next to this file.
 rust-arch:

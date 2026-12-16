@@ -18,12 +18,13 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   declare the core in the workspace `Cargo.toml` (`[workspace.metadata.hexagonal]
   core = ["domain"]`), then add `rust-arch` to your `check` recipe. It fails without
   that declaration, and when a core member reaches a forbidden infrastructure crate
-  (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, with
-  all features on, by package name. Dev-dependencies are not checked. Needs `node`.
+  (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, by
+  package name. Each core member is resolved alone with every feature on except those
+  named in `wire-features` — declare there the optional feature behind a
+  `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. Dev-dependencies are
+  not checked. Needs `node`.
 - **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
-  now carries. One guidance change: a wire-only derive such as `utoipa::ToSchema`
-  goes on the adapter's DTO, no longer behind an optional core feature — the check
-  walks every feature, and utoipa pulls `serde_json`.
+  now carries.
 
 ### Changed — stricter gates
 

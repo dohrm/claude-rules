@@ -18,7 +18,7 @@ runs `just rust-check`.
 | `just rust-lint` | 1 | pre-commit | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` + `dbg_macro` `todo` `unimplemented` `undocumented_unsafe_blocks` `allow_attributes_without_reason` · `cargo clippy --workspace --lib --bins` + `unwrap_used` `expect_used` `panic` `string_slice` |
 | `just rust-check` | 2 | pre-push, `just check` | rust-lint · `cargo test --workspace` · `cargo deny check bans licenses sources` · `cargo machete --skip-target-dir` · `rust-audit` if `Cargo.lock` changed |
 | `just rust-audit` | 2 | `rust-check` when `Cargo.lock` changed; a schedule | `cargo deny check advisories` |
-| `just rust-arch` | 2 | opt-in: add it to `check` | `hexagonal-check.mjs` over `cargo metadata --all-features`: the declared core reaches no infrastructure crate, no adapter member |
+| `just rust-arch` | 2 | opt-in: add it to `check` | `hexagonal-check.mjs` over `cargo tree -p <core member>`, every feature but the wire ones: the declared core reaches no infrastructure crate, no adapter member |
 | `just rust-mutate` | 3 | coherent block, never a hook | `cargo mutants --in-diff -j {{mutate_jobs}} {{mutate_args}}` against `{{base}}...HEAD` |
 
 `cargo build` is not a separate line: clippy and `cargo test` already
@@ -41,12 +41,15 @@ not commit never reads as changed, so the gate never audits it.
 `rust-arch` is the dependency rule of `rules/hexagonal/`. It needs the core
 declared in `<rust_dir>/Cargo.toml` — `[workspace.metadata.hexagonal] core =
 ["domain"]`, workspace member names — and **fails without it**: a check that found
-no core would pass having checked nothing. From each core member it walks every
-normal and build dependency, transitively, with all features on, by package name
-(so `db = { package = "sqlx", optional = true }` is sqlx), and fails on a crate of
-the script's forbidden list or on a non-core member. Dev-dependencies are skipped
-edge by edge, so a core test may use an adapter. cargo-deny's `wrappers` was not
-enough: it sees the direct parent only. Needs `node` (>= 18) and nothing else.
+no core would pass having checked nothing. `wire-features = ["openapi"]` names the
+core features only an adapter turns on (a `utoipa::ToSchema` derive); every other
+feature is enabled. Each core member is resolved alone with `cargo tree -p`, on every
+target — one workspace graph would unify an adapter's features into the core's — and
+every normal and build dependency is walked, transitively, by package name (so
+`db = { package = "sqlx", optional = true }` is sqlx). It fails on a crate of the
+script's forbidden list or on a non-core member. Dev-dependencies are out, so a core
+test may use an adapter. cargo-deny's `wrappers` was not enough: it sees the direct
+parent only. Needs `node` (>= 18) and nothing else.
 
 ## Requirements
 
