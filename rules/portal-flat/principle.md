@@ -27,24 +27,19 @@ src/
 
 ## Dependency Rules
 
-```
-pages/ → features/ → ui/
-pages/ → layouts/
-features/ → core/
-ui/ → (nothing — zero business knowledge)
-core/ → (nothing — no feature imports)
-```
+Dependencies point down the map: a page assembles layouts and features, a feature
+uses `ui/` and `core/`. No feature imports another; `ui/` and `core/` import no
+feature and no page. The rules and their why: the kit's `dependency-cruiser.cjs`.
+Check: `just ts-web-arch`
 
 - `ui/` — pure visual; no API, domain, or global state. Tailwind + CVA; no dynamic class strings that escape the compiler scan.
 - `layouts/` — shells with slots/children only; no business content.
 - `core/` — shared infrastructure initialized once (auth, i18n, transport client). Stays small — a helper one feature uses stays in that feature.
-- `features/{domain}/` — self-contained vertical slice. Deleting a feature = deleting its directory.
+- `features/{domain}/` — self-contained vertical slice. Cross-feature data goes through
+  server state: each feature fetches independently; the transport deduplicates.
 - `pages/` — glue only: layout + features for a route; no logic.
 
-Features never import from another `features/` module. Cross-feature data goes
-through server state (each feature fetches independently; the transport deduplicates).
-
-SOLID here **is** the module map: a letter only ever names a cut this table already
+SOLID here **is** the module map: a letter only ever names a cut this map already
 draws. The general form is `hexagonal/principle.md`, for the backend.
 
 ## State Categories

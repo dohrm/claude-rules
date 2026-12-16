@@ -25,6 +25,16 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   not checked. Needs `node`.
 - **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
   now carries.
+- **`just ts-web-arch` (on update, opt-in)** — the portal-flat dependency rule as a
+  gate: `npm i -D dependency-cruiser@18` (Node.js 22+), then add `ts-web-arch` to
+  your `check` recipe. It reads the shipped `dependency-cruiser.cjs` in place and fails
+  without the module map (`src/features` or `src/ui`), on a cross-feature import, on a
+  feature or page imported from `ui/` or `core/`, and on `src/api/generated/` imported
+  outside `features/*/api/`, `core/` and `config/` — type-only imports included, so a
+  component takes its generated types from its feature's `api/`. A local import that
+  resolves nowhere fails: declare the `@/` alias in `tsconfig.json` `paths`.
+- **`rules/portal-flat/principle.md`** drops the dependency diagram the check now
+  carries.
 
 ### Changed — stricter gates
 

@@ -42,7 +42,7 @@
     ],
     "ts-web": [
       { "from": "rules/ts", "to": ".claude/rules/ts", "kind": "rule" },
-      { "from": "kit/ts-web", "to": ".dev/kit/ts-web", "kind": "kit", "_note": "TS web (React) jalon. Pair with `react` + `portal-flat` + `portal-http`. Never with `ts-tauri`.", "wire": "Merge lefthook.snippet.yml into lefthook.yml (thin triggers → `just ts-web-lint`/`ts-web-check`); `claude-rules init` writes the import and derives `ts_web_dir`. Copy eslint.react.js→eslint.config.js and tsconfig.web.json→tsconfig.json. The map is `.dev/kit/ts-web/README.md`." }
+      { "from": "kit/ts-web", "to": ".dev/kit/ts-web", "kind": "kit", "_note": "TS web (React) jalon. Pair with `react` + `portal-flat` + `portal-http`. Never with `ts-tauri`.", "wire": "Merge lefthook.snippet.yml into lefthook.yml (thin triggers → `just ts-web-lint`/`ts-web-check`); `claude-rules init` writes the import and derives `ts_web_dir`. Copy eslint.react.js→eslint.config.js and tsconfig.web.json→tsconfig.json. The map is `.dev/kit/ts-web/README.md`. `just ts-web-arch` is OPT-IN, one word in your `check` recipe, after `npm i -D dependency-cruiser@18`: it reads the shipped dependency-cruiser.cjs in place (do not copy it) and fails when neither <ts_web_dir>/src/features nor src/ui exists, then on a cross-feature import, a feature or page imported from ui/ or core/, or src/api/generated/ imported outside features/*/api/, core/ and config/ (rules/portal-flat/principle.md)." }
     ],
     "ts-node": [
       { "from": "rules/ts", "to": ".claude/rules/ts", "kind": "rule" },

@@ -5,7 +5,7 @@
 // job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo } from './helpers.mjs'
@@ -75,6 +75,7 @@ const assemble = (dir, flavor) => {
   } else if (flavor === 'web') {
     mkdirSync(join(dir, '.dev/kit/ts-web'), { recursive: true })
     writeFileSync(join(dir, '.dev/kit/ts-web/ts-web.just'), readFileSync(join(KIT.web, 'ts-web.just')))
+    writeFileSync(join(dir, '.dev/kit/ts-web/dependency-cruiser.cjs'), readFileSync(join(KIT.web, 'dependency-cruiser.cjs')))
     writeFileSync(join(pkg, 'eslint.config.js'), readFileSync(join(KIT.web, 'eslint.react.js')))
     writeFileSync(join(pkg, 'tsconfig.json'), readFileSync(join(KIT.web, 'tsconfig.web.json')))
     writeFileSync(join(pkg, 'src/add-one.tsx'), readFileSync(join(FIXTURE, 'react/add-one.tsx')))
@@ -428,6 +429,109 @@ describe('suppressions carry their reason', { concurrency: 1 }, () => {
       write(dir, 'api/src/add.ts', REASONED_DISABLE)
       const r = runJust(dir, 'ts-check')
       assert.equal(r.status, 0, `a described eslint-disable must pass ts-check:\n${r.out}`)
+    })
+  })
+})
+
+// `ts-web-arch` reads the portal-flat module map through the shipped dependency-cruiser
+// config. The clean map passes; each witness breaks one rule on top of it.
+const assembleArch = (dir) => {
+  assemble(dir, 'web')
+  cpSync(join(FIXTURE, 'arch'), join(dir, 'api/src'), { recursive: true })
+}
+describe('ts-web-arch', { concurrency: 1 }, () => {
+  test('just ts-web-arch passes the clean module map', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      const r = runJust(dir, 'ts-web-arch')
+      assert.equal(r.status, 0, `the fixture map is clean:\n${r.out}`)
+    })
+  })
+
+  test('arch: ts-web-arch fails on a cross-feature import', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/src/features/billing/logic/who.ts',
+        "import { currentUser } from '../../users/api'\n\nexport const who = currentUser()\n")
+      const r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `billing → users must fail:\n${r.out}`)
+      assert.match(r.out, /no-cross-feature/)
+      assert.match(r.out, /src\/features\/billing\/logic\/who\.ts → src\/features\/users\/api\/index\.ts/)
+      // err-long wraps the rule's comment: compare it with whitespace folded.
+      assert.match(r.out.replace(/\s+/g, ' '), /deleting a feature is deleting its directory/)
+    })
+  })
+
+  test('arch: ts-web-arch fails when ui imports a feature', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/src/ui/invoice-count.tsx',
+        "import { listInvoices } from '../features/billing/api'\n\n"
+          + 'export function InvoiceCount() {\n  return <span>{listInvoices().length}</span>\n}\n')
+      const r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `ui → feature must fail:\n${r.out}`)
+      assert.match(r.out, /ui-imports-no-feature/)
+    })
+  })
+
+  test('just ts-web-arch fails when core imports a feature', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/src/core/user.ts',
+        "import { currentUser } from '../features/users/api'\n\nexport const user = currentUser()\n")
+      const r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `core → feature must fail:\n${r.out}`)
+      assert.match(r.out, /core-imports-no-feature/)
+    })
+  })
+
+  test('arch: ts-web-arch fails on the generated client imported outside a feature api', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      // Type-only: a type import couples the component to the contract as much as a value.
+      write(dir, 'api/src/features/billing/components/total.ts',
+        "import type { Invoice } from '../../../api/generated/types.gen'\n\n"
+          + 'export const total = (i: Invoice): number => i.total\n')
+      let r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `components → generated must fail:\n${r.out}`)
+      assert.match(r.out, /generated-client-in-feature-api/)
+      assert.match(r.out, /src\/features\/billing\/components\/total\.ts → src\/api\/generated\/types\.gen\.ts/)
+      // The `@/` alias portal-http imports through, resolved by tsconfig paths.
+      write(dir, 'api/src/features/billing/components/total.ts', 'export const total = 0\n')
+      const tsconfig = JSON.parse(readFileSync(join(dir, 'api/tsconfig.json'), 'utf8'))
+      tsconfig.compilerOptions.paths = { '@/*': ['./src/*'] }
+      writeFileSync(join(dir, 'api/tsconfig.json'), JSON.stringify(tsconfig, null, 2))
+      write(dir, 'api/src/pages/raw-page.ts',
+        "import { listInvoices } from '@/api/generated/sdk.gen'\n\nexport const count = listInvoices().length\n")
+      r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `pages → @/api/generated must fail:\n${r.out}`)
+      assert.match(r.out, /generated-client-in-feature-api/)
+      assert.match(r.out, /src\/pages\/raw-page\.ts → src\/api\/generated\/sdk\.gen\.ts/)
+    })
+  })
+
+  test('just ts-web-arch fails on a local import it cannot resolve', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      // No `paths` in tsconfig: the alias resolves nowhere, so no rule could judge it.
+      write(dir, 'api/src/pages/raw-page.ts',
+        "import { listInvoices } from '@/api/generated/sdk.gen'\n\nexport const count = listInvoices().length\n")
+      const r = runJust(dir, 'ts-web-arch')
+      assert.notEqual(r.status, 0, `an unresolved alias must fail:\n${r.out}`)
+      assert.match(r.out, /local-import-resolves/)
+    })
+  })
+
+  test('arch: ts-web-arch fails without the module map', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      rmSync(join(dir, 'api/src/features'), { recursive: true })
+      rmSync(join(dir, 'api/src/ui'), { recursive: true })
+      const r = runJust(dir, 'ts-web-arch')
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /no module map/)
+      assert.match(r.out, /api\/src\/features/)
+      assert.match(r.out, /§ Module Map/)
     })
   })
 })
