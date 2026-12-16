@@ -20,6 +20,7 @@ runs `just go-check`.
 | `just go-lint` | 1 | pre-commit | `golangci-lint run ./...` (gofmt + errcheck + staticcheck + govet + unused + gosec + lifecycle/context: bodyclose, sqlclosecheck, rowserrcheck, noctx, contextcheck, containedctx, errorlint, nilerr, exhaustive · nolintlint: every `//nolint` names its linter and its reason) |
 | `just go-check` | 2 | pre-push, `just check` | go-lint · `go test -race ./...` · `go build ./...` · `go-audit` if `go.sum` changed |
 | `just go-audit` | 2 | `go-check` when `go.sum` changed; a schedule | `govulncheck ./...` |
+| `just go-arch` | 2 | opt-in: add it to `check` | `golangci-lint run --enable-only depguard ./...` with the `hexagonal-core` rule: the core imports neither `internal/infra` nor an infrastructure root |
 | `just go-cover` | 3 | coherent block, never a hook | `go test -coverprofile` + `go tool cover -func` — the map, not the verdict |
 
 `go build` is a separate line from `go test`: a package with no test
@@ -37,6 +38,17 @@ every check turns unrelated PRs red. To ignore an advisory or add a flag, overri
 the `go_audit` variable, not the recipe: both recipes run it.
 A standard-library finding is fixed by the Go toolchain version (runner image,
 setup action), not by `go.mod`.
+
+`go-arch` is the dependency rule of `rules/hexagonal/`. The `hexagonal-core` depguard
+rule in `<go_dir>/.golangci.yml` is the declaration: `files` globs the core
+(`**/internal/core/**`, test files out), `deny` lists the import-path prefixes it never
+imports — your module's `internal/infra` and the shipped drivers, HTTP frameworks and
+cloud SDKs. The recipe **fails when that rule is missing**, and while it still denies
+the placeholder `example.com/yourmodule`: a check that found no rule, or that guards a
+module path you do not have, would pass having checked nothing. depguard is not in
+`enable`, so `go-lint` does not run it. It reads each file's direct imports: a core
+that reaches a driver through a `pkg/` library passes. No new tool — depguard ships in
+golangci-lint.
 
 Needs on the machine and the runner: `go`, `golangci-lint` **v2**,
 `govulncheck`.
@@ -58,7 +70,7 @@ go install golang.org/x/vuln/cmd/govulncheck@latest
 
 | File | Destination | Read by | Adapt |
 |---|---|---|---|
-| `golangci.base.yml` | `<go_dir>/.golangci.yml` | `golangci-lint` (go-lint) | enable list, exclusions for generated |
+| `golangci.base.yml` | `<go_dir>/.golangci.yml` | `golangci-lint` (go-lint, go-arch) | enable list, exclusions for generated; `hexagonal-core`: your module path, the core glob |
 | `lefthook.snippet.yml` | merge into root `lefthook.yml` | lefthook | nothing if `just go-*` exists |
 | `coverage-ci.yaml` | `.gitea/workflows/` or `.github/workflows/` | CI, the witness | runner, `working-directory` |
 | `.coverage-baseline` | `<go_dir>/.coverage-baseline` | the coverage job | raise only |

@@ -4,35 +4,23 @@ paths:
 title: "Go Hexagonal Packaging"
 ---
 
-## Layer Layout
+The cut and its why: `hexagonal/principle.md`. This file is the Go package layout.
 
 ```
-internal/config/   → shared config DTOs (neither core nor infra)
-internal/core/     → pure domain (zero infra dependency)
-internal/infra/    → adapters & infrastructure implementations
-pkg/               → importable libraries (no internal/ dependency)
+internal/core/     → ports and domain types
+internal/infra/    → every implementation of those ports
+internal/config/   → shared config DTOs, neutral, imported by both
+pkg/               → importable libraries
 cmd/               → assembly, CLI entry points
 ```
 
-## Dependency Rule
-
-```
-cmd/ → internal/infra/ → internal/core/
-                               ↑
-                       NEVER depends on
-                       anything above
-
-pkg/ → never imports internal/
-```
-
-## What each layer holds
-
-Doctrine: `hexagonal/principle.md`. Its Go rendering:
-
-- **`internal/core/`** — ports and domain types, testable with no infrastructure at
-  all: no DB driver, no HTTP framework, no external SDK in its import graph.
-- **`internal/infra/`** — every implementation of those ports.
-- **`internal/config/`** — DTOs only, neutral, imported by both.
+The core is declared by the `hexagonal-core` depguard rule in `.golangci.yml`: its
+`files` glob is the core, its `deny` list what the core never imports — the module's
+`internal/infra` and the infrastructure roots (drivers, HTTP frameworks, cloud SDKs).
+depguard reads each file's direct imports only, so the glob covers every core
+package; a core that reaches a driver through a `pkg/` library is not seen. Test files
+are out: a core test may drive an adapter.
+Check: `just go-arch`
 
 ## `pkg/` — Importable Libraries
 

@@ -35,6 +35,16 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   resolves nowhere fails: declare the `@/` alias in `tsconfig.json` `paths`.
 - **`rules/portal-flat/principle.md`** drops the dependency diagram the check now
   carries.
+- **`just go-arch` (on update, opt-in)** — the hexagonal dependency rule as a gate:
+  copy the `hexagonal-core` depguard rule from `.dev/kit/go/golangci.base.yml`
+  (`linters.settings.depguard.rules`) into your `.golangci.yml`, replace
+  `example.com/yourmodule` with your module path, then add `go-arch` to your `check`
+  recipe. It fails without that rule and while the placeholder stays, and when a file
+  under `internal/core/` (tests out) imports `internal/infra` or an infrastructure root
+  (`database/sql`, `pgx`, `gin`, `grpc`, cloud SDKs…). depguard sees direct imports
+  only. No new tool.
+- **`rules/hexagonal/go.md`** drops the dependency diagram and the core's forbidden
+  list the check now carries.
 
 ### Changed — stricter gates
 

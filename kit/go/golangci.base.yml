@@ -1,5 +1,5 @@
 # golangci-lint v2 — COPY to <go_dir>/.golangci.yml. The installer never merges
-# it. Read by `just go-lint`. Map: .dev/kit/go/README.md.
+# it. Read by `just go-lint` and `just go-arch`. Map: .dev/kit/go/README.md.
 #
 # v1 schema (`gofmt` under linters.enable, `gosimple` as its own linter) will
 # not parse. `golangci-lint migrate` converts an old file you already own.
@@ -28,6 +28,61 @@ linters:
     nolintlint:
       require-explanation: true  # `//nolint:errcheck // why`, never a bare `//nolint:errcheck`
       require-specific: true     # `//nolint:<linter>`, never a blanket `//nolint`
+    # The hexagonal dependency rule (rules/hexagonal/): the core depends on ports,
+    # never on what implements them, so it survives a change of database, framework
+    # or SDK. Read by `just go-arch` alone — depguard is not in `enable`, so go-lint
+    # does not run it. go-arch fails while this rule is missing or the placeholder
+    # module path below is unfilled.
+    # depguard checks each file's DIRECT imports: `files` must cover every core
+    # package. Test files are out, so a core test may drive an adapter. Entries
+    # are import-path prefixes.
+    depguard:
+      rules:
+        hexagonal-core:
+          files:
+            - "**/internal/core/**"
+            - "!$test"
+          deny:
+            - pkg: example.com/yourmodule/internal/infra  # your go.mod module path
+              desc: the core never imports an adapter; infra implements the core's ports
+            - pkg: database/sql
+              desc: storage is an adapter; the core declares a port
+            - pkg: github.com/jackc/pgx
+              desc: a database driver is an adapter
+            - pkg: github.com/lib/pq
+              desc: a database driver is an adapter
+            - pkg: github.com/go-sql-driver/mysql
+              desc: a database driver is an adapter
+            - pkg: github.com/mattn/go-sqlite3
+              desc: a database driver is an adapter
+            - pkg: modernc.org/sqlite
+              desc: a database driver is an adapter
+            - pkg: github.com/jmoiron/sqlx
+              desc: a database library is an adapter
+            - pkg: gorm.io
+              desc: an ORM is an adapter
+            - pkg: go.mongodb.org/mongo-driver
+              desc: a database driver is an adapter
+            - pkg: github.com/redis/go-redis
+              desc: a cache client is an adapter
+            - pkg: github.com/gin-gonic/gin
+              desc: an HTTP framework is an adapter
+            - pkg: github.com/labstack/echo
+              desc: an HTTP framework is an adapter
+            - pkg: github.com/gofiber/fiber
+              desc: an HTTP framework is an adapter
+            - pkg: github.com/go-chi/chi
+              desc: an HTTP router is an adapter
+            - pkg: github.com/gorilla/mux
+              desc: an HTTP router is an adapter
+            - pkg: google.golang.org/grpc
+              desc: a transport is an adapter
+            - pkg: github.com/aws/aws-sdk-go
+              desc: a cloud SDK is an adapter
+            - pkg: cloud.google.com/go
+              desc: a cloud SDK is an adapter
+            - pkg: github.com/Azure/azure-sdk-for-go
+              desc: a cloud SDK is an adapter
 
 formatters:
   enable:
