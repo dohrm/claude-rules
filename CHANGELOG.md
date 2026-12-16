@@ -12,6 +12,20 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Added — architecture boundary checks
+
+- **`just rust-arch` (on update, opt-in)** — the hexagonal dependency rule as a gate:
+  declare the core in the workspace `Cargo.toml` (`[workspace.metadata.hexagonal]
+  core = ["domain"]`), then add `rust-arch` to your `check` recipe. It fails without
+  that declaration, and when a core member reaches a forbidden infrastructure crate
+  (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, by
+  package name. Each core member is resolved alone with every feature on except those
+  named in `wire-features`, and those that include one — declare there the optional feature behind a
+  `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. Dev-dependencies are
+  not checked. Needs `node`.
+- **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
+  now carries.
+
 ### Changed — stricter gates
 
 Every lint suppression now carries its reason, and the rule that says so is a gate in

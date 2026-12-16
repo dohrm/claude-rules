@@ -51,6 +51,14 @@ rust_audit := "cargo deny check advisories"
 rust-audit:
     cd {{rust_dir}} && {{rust_audit}}
 
+# Opt-in, like `adr-check`: add `rust-arch` to `check` in the root justfile once the
+# workspace declares its core (`[workspace.metadata.hexagonal] core = [...]`, and
+# `wire-features` when an adapter turns on a core feature). It
+# fails when that declaration is missing. The why and the forbidden crates are in
+# hexagonal-check.mjs, next to this file.
+rust-arch:
+    node {{quote(source_directory() / "hexagonal-check.mjs")}} {{quote(rust_dir)}}
+
 # The audit leaves the gate unless the diff touches the lock. An advisory database
 # moves on its own schedule, not with the diff: an audit inside `*-check` turns a
 # docs-only PR red the day a CVE is published (rules/cicd/pipeline.md). So `*-check`
