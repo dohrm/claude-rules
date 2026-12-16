@@ -4,37 +4,28 @@ paths:
 title: "Hexagonal Architecture — Python"
 ---
 
-## Import graph
+The cut and its why: `hexagonal/principle.md`. This file is the Python package layout.
 
 ```
 src/<pkg>/
-  domain/      → frozen dataclasses, Protocol ports, domain exceptions
+  domain/      → domain types, Protocol ports, domain exceptions
   adapters/    → FastAPI routers, SQLAlchemy, httpx, …
   main.py      → composition root (lifespan, container, app.include_router)
 ```
 
-Names can vary (`core` / `infra`); the arrows cannot.
+The core is declared by the import-linter contracts in `pyproject.toml`: their
+`source_modules` is the domain, their `forbidden_modules` what it never imports —
+the adapters package and the framework, driver and SDK roots. The check is
+transitive: a domain that reaches `sqlalchemy` through a helper module fails.
+Check: `just python-arch`
 
-```
-main → adapters → domain
-                      ↑
-              NEVER depends on
-              anything above
-```
+**Pydantic is allowed in the domain.** Like a `serde` derive, a `BaseModel` carries
+validation and no transport: the adapter picks JSON, the ORM row or the queue
+message. A domain model can then be the API type, passed through with no duplicated
+DTO (`api/principle.md`). Frozen dataclasses stay fine for types nobody parses.
 
-`just python-check` sees `mypy --strict` and ruff. It does not see an adapter
-import inside `domain/`.
-
-## Domain — pure
-
-- Frozen dataclasses (or equivalent value types). **Pydantic `BaseModel` is an
-  edge type** — parse once in the adapter, then work with domain types
-  (`python/code-style.md`).
-- Ports are `typing.Protocol` (structural, no ABC tax). Typed domain errors on
-  those signatures — not `Exception`, not `None` meaning "infra failed".
-- **Forbidden imports in domain:** `fastapi`, `starlette`, `uvicorn`,
-  `sqlalchemy`, `httpx`, `redis`, `celery`, `boto3`, and any other driver or
-  framework. `uuid` / `datetime` / stdlib are fine.
+Ports are `typing.Protocol` (structural, no ABC tax), with typed domain errors on
+their signatures — not `Exception`, not `None` meaning "infra failed".
 
 ## Adapters — implement the ports
 
