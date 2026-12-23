@@ -577,9 +577,24 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
       }
       // The same two builds of lib, but a mix turns `db` on in ours.
       domainDeps(dir, `${optional('bson')}lib = { path = "../vendor/lib" }\n`, '\n[features]\nopenapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]\n')
-      const r = runArch(dir)
+      let r = runArch(dir)
       assert.equal(r.status, 1, r.out)
       assert.match(r.out, /domain → lib → sqlx/)
+      // One package path twice: `openapi` builds lib with `db` for our build script only.
+      const build = '\n[build-dependencies]\nlib = { path = "../vendor/lib", features = ["db"], optional = true }\n\n[features]\nopenapi = ["dep:lib"]\n'
+      domainDeps(dir, optional('lib'), `${build}full = ["openapi"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      domainDeps(dir, optional('lib'), `${build}full = ["openapi", "lib/db"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → lib → sqlx/)
+      // A crate the wire feature allows still gains nothing forbidden.
+      write(dir, 'ws/vendor/bson/Cargo.toml', '[package]\nname = "bson"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nsqlx = { path = "../sqlx", optional = true }\n\n[features]\ndb = ["dep:sqlx"]\n')
+      domainDeps(dir, optional('bson'), '\n[features]\nopenapi = ["dep:bson"]\nfull = ["openapi", "bson/db"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → bson → sqlx/)
     })
   })
 

@@ -85,9 +85,9 @@ const reachesWire = (table, f, seen = new Set()) => {
 // features: resolver 2 can build one version twice, with a different subtree each time.
 // Cargo prints a shared subtree once and marks the other places `(*)`, so the graph is
 // rebuilt before it is walked. No color: a CI that forces it would wrap that mark.
-const graphOf = (name, features) => {
+const graphOf = (name, features, kinds = 'normal,build') => {
   const tree = cargo([
-    'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
+    'tree', '-p', name, '-e', kinds, '--target', 'all', '--no-default-features',
     '--prefix', 'depth', '--format', '{p}|{f}', '--color', 'never',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
@@ -108,8 +108,8 @@ const nameOf = (node) => node.split(' v')[0]
 // can hold two versions of one crate.
 const packageOf = (node) => node.slice(0, node.lastIndexOf('|'))
 
-// Each forbidden package the root reaches, by a shortest path. Nothing below one is
-// followed. A path some `known` graph has whole, package by package, does not count:
+// Each forbidden package the root reaches, by a shortest path. Nothing below a reported
+// one is followed. A path some `known` graph has whole, package by package, does not count:
 // sharing only its edges would let two harmless halves hide a new path.
 const walk = ({ root, children }, known = []) => {
   const hits = []
@@ -125,10 +125,11 @@ const walk = ({ root, children }, known = []) => {
       const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
         : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
         : null
-      if (why) {
-        if (places.every((nodes) => nodes.size === 0)) hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
+      if (why && places.every((nodes) => nodes.size === 0)) {
+        hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
         continue
       }
+      // A known forbidden crate may still gain another one below it.
       const state = JSON.stringify([node, places.map((nodes) => [...nodes].sort())])
       if (seen.has(state)) continue
       seen.add(state)
@@ -141,14 +142,16 @@ const walk = ({ root, children }, known = []) => {
 for (const name of core) {
   const table = members.get(name).features
   const all = Object.keys(table)
-  const checked = graphOf(name, all.filter((f) => !reachesWire(table, f)))
-  const found = walk(checked)
+  const on = all.filter((f) => !reachesWire(table, f))
+  const found = walk(graphOf(name, on))
   // A feature that includes a wire one (`full = ["openapi", "dep:sqlx"]`) is off with
   // it, so the tree above misses what it adds, and so do the wire features alone. With
   // everything on it shows: a path neither of them has.
   const wireOn = wire.filter((f) => all.includes(f))
-  if (wireOn.length) {
-    for (const hit of walk(graphOf(name, all), [checked, graphOf(name, wireOn)])) {
+  // Normal edges alone first: resolver 2 can build a dependency for the build script with
+  // features ours does not have, and that path must not stand in for ours.
+  for (const kinds of wireOn.length ? ['normal', 'normal,build'] : []) {
+    for (const hit of walk(graphOf(name, all, kinds), [graphOf(name, on, kinds), graphOf(name, wireOn, kinds)])) {
       found.push({ ...hit, path: `${hit.path} (only when a wire feature and another one are both on)` })
     }
   }
