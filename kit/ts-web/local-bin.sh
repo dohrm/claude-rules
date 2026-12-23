@@ -4,7 +4,9 @@
 # The tool comes from node_modules, in the package or a parent up to the repository root
 # (hoisted workspace); absent, the gate fails. Not `npm exec`: it falls back to a global
 # install, its cache or the registry, where `depcruise` is a placeholder that exits 0.
-# Nothing outside the repository runs: an unrelated install proves nothing.
+# The lookup never leaves the repository, so a stray install in a parent directory cannot
+# stand in for a missing one. Symlinks are followed on purpose: a node_modules linked from
+# another worktree, or pnpm's global store, is an install somebody chose.
 # The same file ships in every ts* kit, since each installs alone.
 set -eu
 unset CDPATH # it would let `cd api` land in another project

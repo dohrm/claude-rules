@@ -5,7 +5,7 @@
 // job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo } from './helpers.mjs'
@@ -41,7 +41,8 @@ const write = (dir, rel, body) => {
 const installDeps = (pkg) => {
   const fromNm = join(FIXTURE, 'node_modules')
   if (existsSync(fromNm)) {
-    cpSync(fromNm, join(pkg, 'node_modules'), { recursive: true })
+    // verbatim: a rewritten link would point back at the fixture, outside the temp repo.
+    cpSync(fromNm, join(pkg, 'node_modules'), { recursive: true, verbatimSymlinks: true })
     return
   }
   const r = spawnSync('npm', ['ci', '--ignore-scripts'], { cwd: pkg, encoding: 'utf8' })
@@ -631,6 +632,21 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
     })
   })
 
+  test('a node_modules linked on purpose is followed', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      const dir = join(outer, 'repo')
+      mkdirSync(dir)
+      assemble(dir, 'ts', { install: false })
+      withDecoys(outer)
+      mkdirSync(join(outer, 'worktree/node_modules'), { recursive: true })
+      renameSync(join(outer, 'decoy/bin'), join(outer, 'worktree/node_modules/.bin'))
+      symlinkSync(join(outer, 'worktree/node_modules'), join(dir, 'api/node_modules'))
+      const r = runJust(dir, 'ts-lint')
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /DECOY/)
+    })
+  })
+
   test('every ts kit ships the same local-bin.sh', () => {
     const floor = readFileSync(join(KIT.ts, 'local-bin.sh'), 'utf8')
     for (const kit of [KIT.web, KIT.node, KIT.tauri])
@@ -641,6 +657,7 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
     withTmpRepo((dir) => {
       assemble(dir, 'ts')
       renameSync(join(dir, 'api/node_modules'), join(dir, 'node_modules'))
+      assert.ok(realpathSync(join(dir, 'node_modules/.bin/eslint')).startsWith(realpathSync(dir)))
       const r = runJust(dir, 'ts-check', withDecoys(dir))
       assert.equal(r.status, 0, `hoisted tools must run:\n${r.out}`)
       assert.doesNotMatch(r.out, /DECOY/)
