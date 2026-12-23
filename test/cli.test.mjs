@@ -531,6 +531,13 @@ test('init assembles justfile + lefthook from the installed kit', () => {
     // The git floor ships with the generated file: a floor nobody wired is not a floor.
     assert.match(lefthook, /no-commit-on-trunk:/)
     assert.match(lefthook, /- ref: main/)
+    // Without it, the commit that installs the kit lints a module that does not exist yet.
+    assert.equal(lefthook.match(/exclude: \["\.dev\/\*\*"\]/g)?.length, 4, 'each language command ignores the kit')
+
+    assert.equal(read(dir, '.gitleaks.toml'), read(dir, '.dev/kit/common/gitleaks.toml'))
+    writeFileSync(join(dir, '.gitleaks.toml'), '# mine\n')
+    assert.match(ok(runCliBare(['init'], dir)).stdout, /\.gitleaks\.toml exists/)
+    assert.equal(read(dir, '.gitleaks.toml'), '# mine\n', 'init never overwrites the repo\'s own allowlist')
   })
 })
 

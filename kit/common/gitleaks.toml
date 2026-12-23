@@ -1,0 +1,10 @@
+# The harness lock holds the SHA-256 of each installed file. Next to a name such as
+# "api", gitleaks reads one as a key. Only a bare SHA-256 in that file is allowed.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SHA-256 of installed files"
+condition = "AND"
+paths = ['''^\.claude-rules\.lock$''']
+regexes = ['''^[0-9a-f]{64}$''']

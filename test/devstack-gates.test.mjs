@@ -17,7 +17,7 @@
 // job sets DEVSTACK_GATES=1 so a missing tool is a red job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo } from './helpers.mjs'
@@ -180,6 +180,37 @@ describe('devstack lifecycle', { concurrency: 1 }, () => {
           })
         })
       })
+    })
+  })
+
+  // One failing service and a dependent that never starts: process-compose exits a moment
+  // after `up --detached` returned 0.
+  test('just up fails, with the log, when the stack stops at once', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir, `version: "0.5"
+processes:
+  db:
+    command: "sh -c 'echo ${MARKER}; exit 1'"
+    log_location: .logs/db.log
+  api:
+    command: "sleep 120"
+    log_location: .logs/api.log
+    depends_on:
+      db:
+        condition: process_completed_successfully
+`)
+      mkdirSync(join(dir, '.logs'))
+      writeFileSync(join(dir, '.logs/old.log'), 'from an earlier run\n')
+      utimesSync(join(dir, '.logs/old.log'), 0, 0)
+      try {
+        const up = runJust(dir, 'up')
+        assert.notEqual(up.status, 0, `a dead stack must not be reported as up:\n${up.out}`)
+        assert.doesNotMatch(up.out, /stack up/)
+        assert.match(up.out, new RegExp(MARKER), 'the failing service must say why')
+        assert.doesNotMatch(up.out, /earlier run/, 'a log from an earlier start would mislead')
+      } finally {
+        runJust(dir, 'down')
+      }
     })
   })
 })

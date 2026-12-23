@@ -40,16 +40,37 @@ logs_dir := ".logs"
 pc_socket := "/tmp/pc-" + file_stem(justfile_directory()) + ".sock"
 pc        := "process-compose -U -u " + pc_socket
 
+# Seconds `just up` watches the supervisor before it reports success.
+up_watch := "3"
+
 # Start the stack DETACHED and return. Detached is the whole point: the stack outlives
 # the pane that started it and the agent turn that asked for it, so nothing is holding
-# a foreground process and nothing is orphaned when the shell goes away. Measured:
-# returns in ~0.5s.
+# a foreground process and nothing is orphaned when the shell goes away.
+#
+# Detaching proves nothing about the services: when the first one fails and the others
+# depend on it, the supervisor exits a moment later and takes its socket with it. So
+# `up` watches the supervisor for `up_watch` seconds, and fails with the logs this start
+# wrote if it is gone. A service that fails while others run is `just ps`'s to show.
 # `--tui=false` because a TUI nobody is watching is just a renderer burning CPU —
 # `just stack` is how a human looks at it.
 up:
+    #!/usr/bin/env sh
+    set -eu
     mkdir -p {{logs_dir}}
-    {{pc}} up --detached --tui=false --config {{pc_config}}
-    @echo "stack up (detached) - state: just ps - read one service: just logs <svc>"
+    touch {{logs_dir}}/.up
+    dead() {
+        echo "just up: the stack stopped right after it started. Logs of this start:" >&2
+        find {{logs_dir}} -name '*.log' -newer {{logs_dir}}/.up -size +0 -exec sh -c 'echo "== $1"; tail -n 20 "$1"' _ {} \; >&2
+        exit 1
+    }
+    {{pc}} up --detached --tui=false --config {{pc_config}} || dead
+    i=0
+    while [ "$i" -lt {{up_watch}} ]; do
+        sleep 1
+        i=$((i + 1))
+        {{pc}} process list >/dev/null 2>&1 || dead
+    done
+    echo "stack up (detached) - state: just ps - read one service: just logs <svc>"
 
 # Stop every process AND the process-compose server, so the socket goes with it.
 # This is the ONLY correct way to stop the stack: no kill by pid, no hunting a port.

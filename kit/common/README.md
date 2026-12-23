@@ -92,6 +92,10 @@ Opt-in, like `adr-check`: install gitleaks, add `secret-scan` to `check`, and me
 the two `secret-scan` commands of `lefthook.snippet.yml`. A secret already in history
 is not removed by a gate — rotate it first.
 
+`claude-rules init` writes a `.gitleaks.toml` when there is none: it lets the SHA-256
+values of `.claude-rules.lock` through, which gitleaks can report as API keys. A repo
+that already has one merges the allowlist of `.dev/kit/common/gitleaks.toml`.
+
 ## Experience contracts in docs-check
 
 When `docs/experience/` exists, `docs-check` also checks its index, unique IDs,

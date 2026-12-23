@@ -272,7 +272,9 @@ jobs:
           echo "${GITLEAKS_SHA256}  ${tar}" | sha256sum --check --strict
           tar -xzf "$tar" -C "$HOME/.local/bin" gitleaks
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: secret-scan witnesses (staged, range, env files, missing gitleaks)
+      - name: Install lefthook
+        run: npm install --global lefthook@2.1.14
+      - name: secret-scan witnesses (staged, range, env files, missing gitleaks, fresh install)
         run: node --test test/secret-gates.test.mjs
 
   # `test` runs test/cicd.test.mjs too, but without `just`, so its just-spawning cases

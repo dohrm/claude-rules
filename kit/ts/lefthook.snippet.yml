@@ -9,6 +9,7 @@ pre-commit:
   commands:
     ts:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-lint
 
 pre-push:
@@ -16,4 +17,5 @@ pre-push:
   commands:
     ts:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-check

@@ -10,6 +10,7 @@ pre-commit:
   commands:
     go:
       glob: "**/*.go"
+      exclude: [".dev/**"]
       run: just go-lint
 
 pre-push:
@@ -17,4 +18,5 @@ pre-push:
   commands:
     go:
       glob: "**/*.go"
+      exclude: [".dev/**"]
       run: just go-check

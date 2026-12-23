@@ -11,6 +11,7 @@ pre-commit:
   commands:
     python:
       glob: "**/*.py"
+      exclude: [".dev/**"]
       run: just python-lint
 
 pre-push:
@@ -18,4 +19,5 @@ pre-push:
   commands:
     python:
       glob: "**/*.py"
+      exclude: [".dev/**"]
       run: just python-check

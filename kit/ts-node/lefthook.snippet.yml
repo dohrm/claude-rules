@@ -5,6 +5,7 @@ pre-commit:
   commands:
     ts-node:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-node-lint
 
 pre-push:
@@ -12,4 +13,5 @@ pre-push:
   commands:
     ts-node:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-node-check
