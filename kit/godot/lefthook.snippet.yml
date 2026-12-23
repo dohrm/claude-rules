@@ -10,6 +10,7 @@ pre-commit:
   commands:
     godot:
       glob: "**/*.{cs,tscn,tres,gd}"
+      exclude: [".dev/**"]
       run: just godot-lint
 
 pre-push:
@@ -17,4 +18,5 @@ pre-push:
   commands:
     godot:
       glob: "**/*.{cs,tscn,tres,gd}"
+      exclude: [".dev/**"]
       run: just godot-check

@@ -11,6 +11,7 @@ pre-commit:
   commands:
     rust:
       glob: "**/*.rs"
+      exclude: [".dev/**"]
       run: just rust-lint
 
 pre-push:
@@ -18,4 +19,5 @@ pre-push:
   commands:
     rust:
       glob: "**/*.rs"
+      exclude: [".dev/**"]
       run: just rust-check

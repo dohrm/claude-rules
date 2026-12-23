@@ -11,9 +11,9 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { REPO, withTmpRepo, fixtureGit as git } from './helpers.mjs'
+import { REPO, runCli, runCliBare, withTmpRepo, fixtureGit as git } from './helpers.mjs'
 
 const TIMEOUT = 60_000
 
@@ -26,8 +26,10 @@ const JUST = which('just')
 const whyMissingJust = JUST ? false : 'just not installed'
 const whyMissing = whyMissingJust || (which('gitleaks') ? false : 'gitleaks not installed')
 
-if (process.env.SECRET_GATES === '1' && whyMissing) {
-  throw new Error(`SECRET_GATES=1 but the secret-scan toolchain is incomplete: ${whyMissing}`)
+const whyMissingHook = whyMissing || (which('lefthook') ? false : 'lefthook not installed')
+
+if (process.env.SECRET_GATES === '1' && whyMissingHook) {
+  throw new Error(`SECRET_GATES=1 but the secret-scan toolchain is incomplete: ${whyMissingHook}`)
 }
 
 // A GITLEAKS_CONFIG from this machine would swap the rules the witness relies on.
@@ -151,6 +153,50 @@ describe('secret-scan', { concurrency: 1 }, () => {
       const r = runJust(dir, ['base=origin/no-such-branch', 'secret-scan'])
       assert.notEqual(r.status, 0, `an unresolved base must fail closed:\n${r.out}`)
       assert.match(r.out, /does not resolve/)
+    })
+  })
+
+  // The lock maps each installed file to its SHA-256; beside a name like "api", gitleaks'
+  // generic-api-key rule reports one. The shipped allowlist covers that and nothing more.
+  test('the shipped allowlist lets a lock hash through, and only that', { skip: whyMissing, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir)
+      const hash = createHash('sha256').update('api-surface').digest('hex')
+      const scan = (file, content) => {
+        writeFileSync(join(dir, file), content)
+        git(dir, ['add', file])
+        const r = runJust(dir, ['secret-scan', 'staged'])
+        git(dir, ['rm', '-q', '-f', file])
+        return r
+      }
+      const entry = `{ "api_key": "${hash}" }\n`
+      assert.notEqual(scan('.claude-rules.lock', entry).status, 0, 'without the allowlist gitleaks must report the hash')
+
+      writeFileSync(join(dir, '.gitleaks.toml'), readFileSync(join(REPO, 'kit/common/gitleaks.toml')))
+      const allowed = scan('.claude-rules.lock', entry)
+      assert.equal(allowed.status, 0, `a lock hash is not a secret:\n${allowed.out}`)
+      assert.notEqual(scan('config.json', entry).status, 0, 'the same value elsewhere is still reported')
+      assert.notEqual(scan('.claude-rules.lock', `{ "t": "${token()}" }\n`).status, 0, 'a token in the lock is still reported')
+    })
+  })
+
+  test('a fresh install commits through its own hooks and scans clean', { skip: whyMissingHook, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      git(dir, ['init', '-q'])
+      git(dir, ['commit', '-q', '--allow-empty', '-m', 'root'])
+      git(dir, ['switch', '-q', '-c', 'chore/install'])
+      for (const profiles of [['rust-api', '--module', 'apps/api'], ['ts-web-app', '--module', 'apps/web'], ['agent', 'devstack', 'cicd', 'product']]) {
+        const add = runCli(['add', ...profiles, '--level', 'gates', '--agent', 'codex'], dir)
+        assert.equal(add.status, 0, add.stdout + add.stderr)
+      }
+      const init = runCliBare(['init'], dir)
+      assert.equal(init.status, 0, init.stdout + init.stderr)
+      git(dir, ['add', '-A'])
+      const hook = spawnSync('lefthook', ['run', 'pre-commit'], { cwd: dir, encoding: 'utf8' })
+      assert.equal(hook.status, 0, `the installing commit must pass its own hooks:\n${hook.stdout}${hook.stderr}`)
+      git(dir, ['commit', '-q', '-m', 'install'])
+      const scan = runJust(dir, ['base=main', 'secret-scan'])
+      assert.equal(scan.status, 0, `the installed files hold no secret:\n${scan.out}`)
     })
   })
 })

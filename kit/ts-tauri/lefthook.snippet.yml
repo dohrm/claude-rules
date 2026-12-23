@@ -5,6 +5,7 @@ pre-commit:
   commands:
     ts-tauri:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-tauri-lint
 
 pre-push:
@@ -12,4 +13,5 @@ pre-push:
   commands:
     ts-tauri:
       glob: "**/*.{ts,tsx}"
+      exclude: [".dev/**"]
       run: just ts-tauri-check

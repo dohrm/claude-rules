@@ -47,7 +47,7 @@ drive.
 
 | Recipe | What it does |
 |---|---|
-| `just up` | starts the stack **detached**, returns immediately |
+| `just up` | starts the stack **detached**, returns after 3 s (`up_watch`); fails with the logs if the stack stopped by then |
 | `just down` | stops every process *and* the supervisor (so the socket goes too) |
 | `just ps` | PID / status / age / health / restarts / exit code (`process list -o wide`) |
 | `just restart <svc>` | one service — what you run after editing code it loaded |

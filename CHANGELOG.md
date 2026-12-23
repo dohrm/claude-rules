@@ -12,6 +12,17 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Fixed — a fresh install passes its own hooks, and `just up` reports a dead stack
+
+- **`init`** excludes `.dev/**` from the language hooks: a TypeScript or Python repo could
+  not commit the kit before its module existed. An existing `lefthook.yml` needs
+  `exclude: [".dev/**"]` on each language command.
+- **`init`** writes a `.gitleaks.toml` when there is none, so that `secret-scan` accepts
+  the SHA-256 values of `.claude-rules.lock`. An existing one is left untouched: merge
+  the allowlist of `.dev/kit/common/gitleaks.toml`.
+- **`just up` (on update)** watches the stack for 3 seconds (`up_watch`). It fails with
+  the logs of that start when the stack stopped, instead of printing `stack up`.
+
 ### Fixed — a missing TypeScript tool no longer passes the gate
 
 - **Every `ts*` recipe (on update)** runs its tool from `node_modules`, in the package
