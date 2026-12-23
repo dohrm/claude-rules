@@ -15,7 +15,8 @@ return annotation, nor a leaked field on a Pydantic model, nor problem+json
 ## Stack
 
 - **FastAPI** — router, `Depends`, lifespan, OpenAPI 3 from the type hints.
-- **Pydantic v2** — wire types. Parse once at the edge; the annotation *is* the schema.
+- **Pydantic v2** — wire types, and domain types when the shape is the same
+  (`hexagonal/python.md`). Parse once at the edge; the annotation *is* the schema.
 - **uvicorn** — the ASGI server (composition root runs it).
 - Serve the spec at `/openapi.json` — the frontend generator reads it — and, in non-prod, the built-in Swagger UI (`docs` path).
 

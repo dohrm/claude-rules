@@ -7,11 +7,16 @@
 
 ts_node_dir := "."   # overridden from the root justfile (managed block)
 
+# Runs a tool from node_modules, here or in a parent (hoisted workspace), and fails when
+# it is absent. Not `npm exec`: it falls back to a global install, its cache or the
+# registry, where `depcruise` is a placeholder that exits 0.
+ts_node_local := '''sh -c 'd=$PWD; while :; do b="$d/node_modules/.bin/$0"; [ -x "$b" ] && exec "$b" "$@"; [ "$d" = "$(dirname "$d")" ] && break; d=$(dirname "$d"); done; echo "$0: not in node_modules, here or above — install the devDependencies (npm ci)" >&2; exit 1' '''
+
 ts-node-lint:
-    cd {{ts_node_dir}} && npm exec --no-install -- eslint .
+    cd {{ts_node_dir}} && {{ts_node_local}} eslint .
 ts-node-check: ts-node-lint
-    cd {{ts_node_dir}} && npm exec --no-install -- tsc --noEmit
-    cd {{ts_node_dir}} && npm exec --no-install -- vitest run
+    cd {{ts_node_dir}} && {{ts_node_local}} tsc --noEmit
+    cd {{ts_node_dir}} && {{ts_node_local}} vitest run
 
 ts-node-mutate:
-    cd {{ts_node_dir}} && npm exec --no-install -- stryker run --incremental
+    cd {{ts_node_dir}} && {{ts_node_local}} stryker run --incremental

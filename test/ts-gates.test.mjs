@@ -5,7 +5,7 @@
 // job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo } from './helpers.mjs'
@@ -121,8 +121,8 @@ const assemble = (dir, flavor) => {
   installDeps(pkg)
 }
 
-const runJust = (dir, recipe) => {
-  const r = spawnSync('just', [recipe], { cwd: dir, encoding: 'utf8' })
+const runJust = (dir, recipe, env = {}) => {
+  const r = spawnSync('just', [recipe], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env } })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
@@ -532,6 +532,65 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
       assert.match(r.out, /no module map/)
       assert.match(r.out, /api\/src\/features/)
       assert.match(r.out, /§ Module Map/)
+    })
+  })
+})
+
+// `npm exec` falls back to a global install, its cache, then the registry, where `depcruise`
+// is a placeholder that exits 0. A decoy that always succeeds stands for all three: with
+// no local install, a recipe that reaches it is a green that checked nothing.
+describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
+  const withDecoys = (dir) => {
+    for (const bin of ['eslint', 'tsc', 'vitest', 'stryker', 'depcruise']) {
+      const abs = join(dir, 'decoy/bin', bin)
+      mkdirSync(dirname(abs), { recursive: true })
+      writeFileSync(abs, '#!/bin/sh\necho DECOY\nexit 0\n', { mode: 0o755 })
+    }
+    return { npm_config_prefix: join(dir, 'decoy'), PATH: `${join(dir, 'decoy/bin')}:${process.env.PATH}` }
+  }
+  const RECIPES = {
+    ts: ['ts-lint', 'ts-check', 'ts-mutate'],
+    node: ['ts-node-lint', 'ts-node-check', 'ts-node-mutate'],
+    web: ['ts-web-lint', 'ts-web-check', 'ts-web-mutate', 'ts-web-arch'],
+    tauri: ['ts-tauri-lint', 'ts-tauri-check', 'ts-tauri-mutate'],
+  }
+  for (const [flavor, recipes] of Object.entries(RECIPES)) {
+    test(`${flavor}: every recipe fails when its tool is not installed`, { skip, timeout: TIMEOUT }, () => {
+      withTmpRepo((dir) => {
+        if (flavor === 'web') assembleArch(dir)
+        else assemble(dir, flavor)
+        rmSync(join(dir, 'api/node_modules'), { recursive: true })
+        const env = withDecoys(dir)
+        for (const recipe of recipes) {
+          const r = runJust(dir, recipe, env)
+          assert.notEqual(r.status, 0, `${recipe} without node_modules must fail:\n${r.out}`)
+          assert.doesNotMatch(r.out, /DECOY/, recipe)
+          assert.match(r.out, /not in node_modules/, recipe)
+        }
+      })
+    })
+  }
+
+  test('tsc and vitest are looked up locally too, not only the first tool', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir, 'ts')
+      const env = withDecoys(dir)
+      for (const bin of ['vitest', 'tsc']) {
+        rmSync(join(dir, 'api/node_modules/.bin', bin))
+        const r = runJust(dir, 'ts-check', env)
+        assert.notEqual(r.status, 0, `ts-check without ${bin} must fail:\n${r.out}`)
+        assert.match(r.out, new RegExp(`${bin}: not in node_modules`))
+      }
+    })
+  })
+
+  test('a workspace install hoisted to the repo root is found', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir, 'ts')
+      renameSync(join(dir, 'api/node_modules'), join(dir, 'node_modules'))
+      const r = runJust(dir, 'ts-check', withDecoys(dir))
+      assert.equal(r.status, 0, `hoisted tools must run:\n${r.out}`)
+      assert.doesNotMatch(r.out, /DECOY/)
     })
   })
 })

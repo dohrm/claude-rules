@@ -7,11 +7,16 @@
 
 ts_web_dir := "."   # overridden from the root justfile (managed block)
 
+# Runs a tool from node_modules, here or in a parent (hoisted workspace), and fails when
+# it is absent. Not `npm exec`: it falls back to a global install, its cache or the
+# registry, where `depcruise` is a placeholder that exits 0.
+ts_web_local := '''sh -c 'd=$PWD; while :; do b="$d/node_modules/.bin/$0"; [ -x "$b" ] && exec "$b" "$@"; [ "$d" = "$(dirname "$d")" ] && break; d=$(dirname "$d"); done; echo "$0: not in node_modules, here or above — install the devDependencies (npm ci)" >&2; exit 1' '''
+
 ts-web-lint:
-    cd {{ts_web_dir}} && npm exec --no-install -- eslint .
+    cd {{ts_web_dir}} && {{ts_web_local}} eslint .
 ts-web-check: ts-web-lint
-    cd {{ts_web_dir}} && npm exec --no-install -- tsc --noEmit
-    cd {{ts_web_dir}} && npm exec --no-install -- vitest run
+    cd {{ts_web_dir}} && {{ts_web_local}} tsc --noEmit
+    cd {{ts_web_dir}} && {{ts_web_local}} vitest run
 
 # Opt-in, like `adr-check`: add `ts-web-arch` to `check` in the root justfile. The
 # module map (rules/portal-flat/principle.md) is the declaration, so the recipe fails
@@ -19,7 +24,7 @@ ts-web-check: ts-web-lint
 # The rules and their why are in dependency-cruiser.cjs, next to this file.
 ts-web-arch:
     @cd {{ts_web_dir}} && { [ -d src/features ] || [ -d src/ui ] || { echo "ts-web-arch: no module map — neither {{ts_web_dir}}/src/features nor {{ts_web_dir}}/src/ui exists. Lay the portal out as rules/portal-flat/principle.md § Module Map says, or set ts_web_dir to the portal." >&2; exit 1; }; }
-    cd {{ts_web_dir}} && npm exec --no-install -- depcruise src --config {{quote(source_directory() / "dependency-cruiser.cjs")}} --output-type err-long
+    cd {{ts_web_dir}} && {{ts_web_local}} depcruise src --config {{quote(source_directory() / "dependency-cruiser.cjs")}} --output-type err-long
 
 ts-web-mutate:
-    cd {{ts_web_dir}} && npm exec --no-install -- stryker run --incremental
+    cd {{ts_web_dir}} && {{ts_web_local}} stryker run --incremental
