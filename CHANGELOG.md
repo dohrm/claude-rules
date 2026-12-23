@@ -30,9 +30,8 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, by
   package name. Each core member is resolved alone with every feature on except those
   named in `wire-features`, and those that include one — declare there the optional feature behind a
-  `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. A feature that
-  mixes a wire feature with a dependency nothing else names is refused. Dev-dependencies
-  are not checked. Needs `node`.
+  `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. What only a mix of a
+  wire feature and another one reaches still fails. Dev-dependencies are not checked. Needs `node`.
 - **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
   now carries.
 - **`just ts-web-arch` (on update, opt-in)** — the portal-flat dependency rule as a

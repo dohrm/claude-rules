@@ -516,46 +516,44 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: rust-arch fails when an umbrella feature hides a dependency behind a wire one', { skip: skipArch, timeout: TIMEOUT }, () => {
+  const WIRED = '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n'
+  const optional = (name) => `${name} = { path = "../vendor/${name}", optional = true }\n`
+
+  test('arch: rust-arch fails on a crate only a mix with a wire feature brings in', { skip: skipArch, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
-      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n')
-      const deps = 'utoipa = { path = "../vendor/utoipa", optional = true }\nsqlx = { path = "../vendor/sqlx", optional = true }\n'
-      const features = '\n[features]\ndefault = ["full"]\nopenapi = ["dep:utoipa"]\n'
-      domainDeps(dir, deps, `${features}full = ["openapi", "dep:sqlx"]\n`)
-      let r = runArch(dir)
-      assert.equal(r.status, 1, r.out)
-      assert.match(r.out, /domain feature `full` turns on a wire feature and also dep:sqlx/)
-      // The advised split makes it visible to the walk.
-      domainDeps(dir, deps, `${features}full = ["openapi", "store"]\nstore = ["dep:sqlx"]\n`)
-      r = runArch(dir)
-      assert.equal(r.status, 1, r.out)
-      assert.match(r.out, /domain reaches sqlx, an infrastructure crate/)
+      hexagonal(dir, WIRED)
+      // Each default build compiles the crate; the first case once passed.
+      for (const [deps, features, path] of [
+        [optional('utoipa') + optional('sqlx'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:sqlx"]', 'sqlx, an infrastructure crate: domain → sqlx'],
+        [optional('lib'), 'openapi = ["dep:lib"]\nstore = ["lib?/db"]\nfull = ["openapi", "store"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // The wire feature brings serde_json in too, but not from the domain itself.
+        [optional('utoipa') + optional('serde_json'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:serde_json"]', 'serde_json, an infrastructure crate: domain → serde_json'],
+      ]) {
+        domainDeps(dir, deps, `\n[features]\ndefault = ["full"]\n${features}\n`)
+        const r = runArch(dir)
+        assert.equal(r.status, 1, `${features}\n${r.out}`)
+        assert.ok(r.out.includes(`domain reaches ${path} (only when a wire feature and another one are both on)`), r.out)
+      }
     })
   })
 
-  test('rust-arch accepts an umbrella feature that hides nothing', { skip: skipArch, timeout: TIMEOUT }, () => {
+  test('rust-arch passes a mixed feature that reaches nothing forbidden', { skip: skipArch, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
-      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n')
-      const utoipa = 'utoipa = { path = "../vendor/utoipa", optional = true }\n'
-      const lib = 'lib = { path = "../vendor/lib", optional = true }\n'
-      const dev = '\n[dev-dependencies]\nlib = { path = "../vendor/lib" }\n'
-      const wire = '\n[features]\nopenapi = ["dep:utoipa"]\n'
-      // `lib/extra` in a feature that stays on already turns lib on.
+      hexagonal(dir, WIRED)
       write(dir, 'ws/vendor/lib/Cargo.toml', `${readFileSync(join(ARCH_FIXTURE, 'vendor/lib/Cargo.toml'), 'utf8')}extra = []\n`)
-      domainDeps(dir, utoipa + lib, `${wire}store = ["lib/extra"]\nfull = ["openapi", "dep:lib"]\n`)
-      let r = runArch(dir)
-      assert.equal(r.status, 0, r.out)
-      // A weak forward does not.
-      domainDeps(dir, utoipa + lib, `${wire}store = ["lib?/extra"]\nfull = ["openapi", "dep:lib"]\n`)
-      r = runArch(dir)
-      assert.equal(r.status, 1, r.out)
-      assert.match(r.out, /and also dep:lib/)
-      // Forwarded to a dev-dependency: no production edge.
-      domainDeps(dir, utoipa, `${dev}${wire}full = ["openapi", "lib/db"]\n`)
-      r = runArch(dir)
-      assert.equal(r.status, 0, r.out)
+      const dev = '\n[dev-dependencies]\nlib = { path = "../vendor/lib" }\n'
+      for (const [deps, tail, features] of [
+        [optional('lib'), '', 'full = ["openapi", "dep:lib"]'],
+        [optional('lib'), '', 'store = ["lib/extra"]\nfull = ["openapi", "lib?/extra"]'],
+        ['lib = { path = "../vendor/lib", features = ["extra"] }\n', '', 'full = ["openapi", "lib/extra"]'],
+        ['', dev, 'full = ["openapi", "lib/db"]'],
+      ]) {
+        domainDeps(dir, optional('utoipa') + deps, `${tail}\n[features]\nopenapi = ["dep:utoipa"]\n${features}\n`)
+        const r = runArch(dir)
+        assert.equal(r.status, 0, `${features}\n${r.out}`)
+      }
     })
   })
 

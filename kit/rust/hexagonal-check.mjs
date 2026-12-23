@@ -80,33 +80,17 @@ const reachesWire = (table, f, seen = new Set()) => {
   return (table[f] ?? []).some((e) => !/[:/]/.test(e) && reachesWire(table, e, seen))
 }
 
-for (const name of core) {
-  const table = members.get(name).features
-  const features = Object.keys(table).filter((f) => !reachesWire(table, f))
-  // A dependency only a switched-off feature names is never walked: a default build
-  // could pull `sqlx` in under a green. Refused, not guessed.
-  // `x/feat` turns x on, so it covers `dep:x`; the weak `x?/feat` does not. A feature
-  // forwarded to a dev-dependency reaches no walked edge.
-  const named = [...features, ...wire].flatMap((f) => table[f] ?? [])
-  const covered = new Set([...named, ...named.filter((e) => /^[^:?]+\//.test(e)).map((e) => `dep:${e.split('/')[0]}`)])
-  const walked = new Set(members.get(name).dependencies.filter((d) => d.kind !== 'dev').map((d) => d.rename ?? d.name))
-  const production = (e) => e.startsWith('dep:') || walked.has(e.split(/[?/]/)[0])
-  for (const f of Object.keys(table)) {
-    if (features.includes(f) || wire.includes(f)) continue
-    const hidden = table[f].filter((e) => /[:/]/.test(e) && !covered.has(e) && production(e))
-    if (hidden.length) {
-      fail(1, `${name} feature \`${f}\` turns on a wire feature and also ${hidden.join(', ')}, which no other feature names, so nothing checks it. Move it to the wire feature if it belongs there, or to a feature of its own that \`${f}\` includes.`)
-    }
-  }
+// Every forbidden edge of a member's tree with exactly `features` on, by
+// `<parent> → <crate>`. `<depth><name> v<version> …`: the path to a line is the last
+// name seen at each shallower depth. Below a violation, nothing more is reported.
+const forbiddenEdges = (name, features) => {
   const tree = cargo([
     'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
     '--prefix', 'depth', '--format', '{p}',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
-  // `<depth><name> v<version> …`: the path to a line is the last name seen at each
-  // shallower depth. Below a violation, nothing more is reported.
+  const edges = new Map()
   const path = []
-  const seen = new Set()
   let skipBelow = Infinity
   for (const line of tree.split('\n')) {
     const m = /^(\d+)(\S+) v/.exec(line)
@@ -123,9 +107,33 @@ for (const name of core) {
       : null
     if (!why) continue
     skipBelow = depth
+    const edge = path.slice(-2).join(' → ')
+    if (!edges.has(edge)) edges.set(edge, { dep, why, path: path.join(' → ') })
+  }
+  return edges
+}
+
+for (const name of core) {
+  const table = members.get(name).features
+  const all = Object.keys(table)
+  const checked = forbiddenEdges(name, all.filter((f) => !reachesWire(table, f)))
+  const found = [...checked.values()]
+  // A feature that includes a wire one (`full = ["openapi", "dep:sqlx"]`) is off with
+  // it, so the tree above misses what it adds. With everything on it shows, and what
+  // the wire features alone bring in stays allowed.
+  const wireOn = wire.filter((f) => all.includes(f))
+  if (wireOn.length) {
+    const allowed = forbiddenEdges(name, wireOn)
+    for (const [edge, hit] of forbiddenEdges(name, all)) {
+      if (checked.has(edge) || allowed.has(edge)) continue
+      found.push({ ...hit, path: `${hit.path} (only when a wire feature and another one are both on)` })
+    }
+  }
+  const seen = new Set()
+  for (const { dep, why, path } of found) {
     if (seen.has(dep)) continue
     seen.add(dep)
-    violations.push(`${name} reaches ${dep}, ${why}: ${path.join(' → ')}`)
+    violations.push(`${name} reaches ${dep}, ${why}: ${path}`)
   }
 }
 
