@@ -411,11 +411,11 @@ const assembleArch = (dir) => {
   )
 }
 
-const runArch = (dir) => {
+const runArch = (dir, env = {}) => {
   const r = spawnSync('just', ['rust-arch'], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, CARGO_NET_OFFLINE: 'true' },
+    env: { ...process.env, CARGO_NET_OFFLINE: 'true', ...env },
   })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
@@ -529,6 +529,8 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
       }
       crate('lib2', 'lib', '0.2.0', 'sqlx = { path = "../sqlx", optional = true }\n\n[features]\ndb = ["dep:sqlx"]\n')
       crate('bson', 'bson', '0.1.0', 'lib = { path = "../lib" }\n')
+      crate('helper', 'helper', '0.1.0', 'serde_json = { path = "../serde_json" }\n')
+      crate('utoipa', 'utoipa', '0.1.0', 'serde_json = { path = "../serde_json" }\nhelper = { path = "../helper" }\n')
       // Each default build compiles the crate; the first case once passed.
       for (const [deps, features, path] of [
         [optional('utoipa') + optional('sqlx'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:sqlx"]', 'sqlx, an infrastructure crate: domain → sqlx'],
@@ -539,11 +541,15 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
         [`${optional('lib')}lib2 = { package = "lib", path = "../vendor/lib2", optional = true }\n`, 'openapi = ["lib/db"]\nfull = ["openapi", "lib2/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
         // Cargo prints lib's subtree under bson, which the wire feature allows.
         [optional('bson') + optional('lib'), 'openapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // utoipa already reaches serde_json through helper; the domain now does itself.
+        [optional('utoipa') + optional('helper'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:helper"]', 'serde_json, an infrastructure crate: domain → helper → serde_json'],
       ]) {
         domainDeps(dir, deps, `\n[features]\ndefault = ["full"]\n${features}\n`)
         const r = runArch(dir)
         assert.equal(r.status, 1, `${features}\n${r.out}`)
         assert.ok(r.out.includes(`domain reaches ${path} (only when a wire feature and another one are both on)`), r.out)
+        // GitHub's Rust action forces color.
+        assert.equal(runArch(dir, { CARGO_TERM_COLOR: 'always' }).status, 1, `colored: ${features}`)
       }
     })
   })
@@ -554,13 +560,18 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
       hexagonal(dir, WIRED)
       write(dir, 'ws/vendor/lib/Cargo.toml', `${readFileSync(join(ARCH_FIXTURE, 'vendor/lib/Cargo.toml'), 'utf8')}extra = []\n`)
       const dev = '\n[dev-dependencies]\nlib = { path = "../vendor/lib" }\n'
-      for (const [deps, tail, features] of [
+      // Resolver 2 builds lib twice: with `db` for bson's build script, without for us.
+      write(dir, 'ws/vendor/bson/Cargo.toml', '[package]\nname = "bson"\nversion = "0.1.0"\nedition = "2021"\n\n[build-dependencies]\nlib = { path = "../lib", features = ["db"] }\n')
+      write(dir, 'ws/vendor/bson/src/lib.rs', '')
+      write(dir, 'ws/vendor/bson/build.rs', 'fn main() {}\n')
+      for (const [deps, tail, features, wire = '"dep:utoipa"'] of [
+        [`${optional('bson')}lib = { path = "../vendor/lib" }\n`, '', 'full = ["openapi"]', '"dep:utoipa", "dep:bson"'],
         [optional('lib'), '', 'full = ["openapi", "dep:lib"]'],
         [optional('lib'), '', 'store = ["lib/extra"]\nfull = ["openapi", "lib?/extra"]'],
         ['lib = { path = "../vendor/lib", features = ["extra"] }\n', '', 'full = ["openapi", "lib/extra"]'],
         ['', dev, 'full = ["openapi", "lib/db"]'],
       ]) {
-        domainDeps(dir, optional('utoipa') + deps, `${tail}\n[features]\nopenapi = ["dep:utoipa"]\n${features}\n`)
+        domainDeps(dir, optional('utoipa') + deps, `${tail}\n[features]\nopenapi = [${wire}]\n${features}\n`)
         const r = runArch(dir)
         assert.equal(r.status, 0, `${features}\n${r.out}`)
       }

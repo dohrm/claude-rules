@@ -80,61 +80,73 @@ const reachesWire = (table, f, seen = new Set()) => {
   return (table[f] ?? []).some((e) => !/[:/]/.test(e) && reachesWire(table, e, seen))
 }
 
-// Every forbidden edge of a member's tree with exactly `features` on, each with a
-// shortest path to it. Nothing below a forbidden crate is followed.
-const forbiddenEdges = (name, features) => {
+// A member's dependency graph with exactly `features` on, from the lines
+// `<depth><name> v<version> (<source>)|<features> (*)`. A node is a package with its
+// features: resolver 2 can build one version twice, with a different subtree each time.
+// Cargo prints a shared subtree once and marks the other places `(*)`, so the graph is
+// rebuilt before it is walked. No color: a CI that forces it would wrap that mark.
+const graphOf = (name, features) => {
   const tree = cargo([
     'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
-    '--prefix', 'depth', '--format', '{p}',
+    '--prefix', 'depth', '--format', '{p}|{f}', '--color', 'never',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
-  // `<depth><name> v<version> (<source>) (*)`. The whole identity is the key: a graph can
-  // hold two versions of one crate. Cargo prints a shared subtree once and marks the
-  // other places `(*)`, so the graph is rebuilt before it is walked.
-  const nameOf = (pkg) => pkg.split(' v')[0]
-  const graph = new Map()
+  const children = new Map()
   const at = []
   for (const line of tree.split('\n')) {
     const m = /^(\d+)(\S+ v.*?)(?: \(\*\))?$/.exec(line.trimEnd())
     if (!m) continue
     const depth = Number(m[1])
     at.length = depth
-    if (depth) graph.set(at[depth - 1], (graph.get(at[depth - 1]) ?? new Set()).add(m[2]))
+    if (depth) children.set(at[depth - 1], (children.get(at[depth - 1]) ?? new Set()).add(m[2]))
     at.push(m[2])
   }
-  const edges = new Map()
-  const queue = [[at[0]]]
+  return { root: at[0], children }
+}
+const nameOf = (node) => node.split(' v')[0]
+// Compared between trees, so without the features, but with version and source: a graph
+// can hold two versions of one crate.
+const packageOf = (node) => node.slice(0, node.lastIndexOf('|'))
+const edge = (parent, node) => `${packageOf(parent)} → ${packageOf(node)}`
+const edgesOf = ({ children }) => [...children].flatMap(([parent, nodes]) => [...nodes].map((n) => edge(parent, n)))
+
+// Each forbidden package the root reaches, by a shortest path. Nothing below one is
+// followed. With `known`, only a path that takes an edge outside it counts.
+const walk = ({ root, children }, known) => {
+  const hits = []
   const seen = new Set()
-  for (const path of queue) {
+  const queue = [{ path: [root], counts: !known }]
+  for (const { path, counts: before } of queue) {
     const parent = path.at(-1)
-    for (const pkg of graph.get(parent) ?? []) {
-      const dep = nameOf(pkg)
+    for (const node of children.get(parent) ?? []) {
+      const counts = before || !known.has(edge(parent, node))
+      const dep = nameOf(node)
       const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
         : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
         : null
-      if (why) edges.set(`${parent} → ${pkg}`, { dep, why, path: [...path, pkg].map(nameOf).join(' → ') })
-      else if (!seen.has(pkg)) {
-        seen.add(pkg)
-        queue.push([...path, pkg])
+      if (why) {
+        if (counts) hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
+      } else if (!seen.has(`${counts} ${node}`)) {
+        seen.add(`${counts} ${node}`)
+        queue.push({ path: [...path, node], counts })
       }
     }
   }
-  return edges
+  return hits
 }
 
 for (const name of core) {
   const table = members.get(name).features
   const all = Object.keys(table)
-  const checked = forbiddenEdges(name, all.filter((f) => !reachesWire(table, f)))
-  const found = [...checked.values()]
+  const checked = graphOf(name, all.filter((f) => !reachesWire(table, f)))
+  const found = walk(checked)
   // A feature that includes a wire one (`full = ["openapi", "dep:sqlx"]`) is off with
-  // it, so the tree above misses what it adds. With everything on it shows, and what
-  // the wire features alone bring in stays allowed.
+  // it, so the tree above misses what it adds, and so do the wire features alone. With
+  // everything on it shows: a path that takes an edge neither of them has.
   const wireOn = wire.filter((f) => all.includes(f))
   if (wireOn.length) {
-    const allowed = forbiddenEdges(name, wireOn)
-    for (const [edge, hit] of forbiddenEdges(name, all)) {
-      if (checked.has(edge) || allowed.has(edge)) continue
+    const known = new Set([...edgesOf(checked), ...edgesOf(graphOf(name, wireOn))])
+    for (const hit of walk(graphOf(name, all), known)) {
       found.push({ ...hit, path: `${hit.path} (only when a wire feature and another one are both on)` })
     }
   }
