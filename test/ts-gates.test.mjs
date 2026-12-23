@@ -571,18 +571,42 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
     })
   }
 
-  test('tsc and vitest are looked up locally too, not only the first tool', { skip, timeout: TIMEOUT }, () => {
-    withTmpRepo((dir) => {
-      assemble(dir, 'ts')
-      const env = withDecoys(dir)
-      for (const bin of ['vitest', 'tsc']) {
-        rmSync(join(dir, 'api/node_modules/.bin', bin))
-        const r = runJust(dir, 'ts-check', env)
-        assert.notEqual(r.status, 0, `ts-check without ${bin} must fail:\n${r.out}`)
-        assert.match(r.out, new RegExp(`${bin}: not in node_modules`))
-      }
+  for (const [flavor, [, check]] of Object.entries(RECIPES)) {
+    test(`${flavor}: ${check} fails on a missing tsc or vitest too`, { skip, timeout: TIMEOUT }, () => {
+      withTmpRepo((dir) => {
+        assemble(dir, flavor)
+        const env = withDecoys(dir)
+        for (const bin of ['vitest', 'tsc']) {
+          rmSync(join(dir, 'api/node_modules/.bin', bin))
+          const r = runJust(dir, check, env)
+          assert.notEqual(r.status, 0, `${check} without ${bin} must fail:\n${r.out}`)
+          assert.match(r.out, new RegExp(`${bin}: not in node_modules`))
+        }
+      })
     })
-  })
+  }
+
+  // The repository sits in `repo/`; the decoys sit in the node_modules of its parent.
+  for (const [flavor, recipes] of Object.entries(RECIPES)) {
+    test(`${flavor}: an install above the repository is never used`, { skip, timeout: TIMEOUT }, () => {
+      withTmpRepo((outer) => {
+        const dir = join(outer, 'repo')
+        mkdirSync(dir)
+        if (flavor === 'web') assembleArch(dir)
+        else assemble(dir, flavor)
+        rmSync(join(dir, 'api/node_modules'), { recursive: true })
+        withDecoys(outer)
+        mkdirSync(join(outer, 'node_modules'))
+        renameSync(join(outer, 'decoy/bin'), join(outer, 'node_modules/.bin'))
+        for (const recipe of recipes) {
+          const r = runJust(dir, recipe)
+          assert.notEqual(r.status, 0, `${recipe} must not leave the repository:\n${r.out}`)
+          assert.doesNotMatch(r.out, /DECOY/, recipe)
+          assert.match(r.out, /not in node_modules/, recipe)
+        }
+      })
+    })
+  }
 
   test('a workspace install hoisted to the repo root is found', { skip, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {

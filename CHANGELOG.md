@@ -15,7 +15,7 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 ### Fixed — a missing TypeScript tool no longer passes the gate
 
 - **Every `ts*` recipe (on update)** runs its tool from `node_modules`, in the package
-  or a parent, and fails when it is absent. `npm exec --no-install` fell back to a
+  or a parent within the repository, and fails when it is absent. `npm exec --no-install` fell back to a
   global install or npm's cache, and npm 11 ignores the flag and downloads the package:
   without dependency-cruiser, `ts-web-arch` ran the registry's `depcruise` placeholder
   and exited 0. A repo relying on a global `eslint` or `tsc` must install it as a
