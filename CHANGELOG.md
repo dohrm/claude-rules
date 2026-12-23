@@ -31,7 +31,10 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   package name. Each core member is resolved alone with every feature on except those
   named in `wire-features`, and those that include one — declare there the optional feature behind a
   `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. What only a mix of a
-  wire feature and another one reaches still fails. Dev-dependencies are not checked. Needs `node`.
+  wire feature and another one reaches still fails. Known limit:
+  under resolver 2, when such a mix changes a package used both by the core and by a
+  build script, it can miss a crate added to the build script only, or report a path
+  that does not exist. Dev-dependencies are not checked. Needs `node`.
 - **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
   now carries.
 - **`just ts-web-arch` (on update, opt-in)** — the portal-flat dependency rule as a

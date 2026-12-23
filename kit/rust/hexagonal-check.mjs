@@ -16,6 +16,9 @@
 // `db = { package = "sqlx" }` is still sqlx. The walk is transitive — cargo-deny's
 // `wrappers` sees the direct parent only — over normal and build edges on every
 // target; dev-dependencies are out, so a core test may drive an adapter.
+// Known limit: a path does not say whether it belongs to the crate or to its build
+// script, so a feature mix that changes a package used by both can be missed or wrongly
+// reported (dohrm/paula#4).
 // Exit 1 on a violation or a missing declaration (a green that checked nothing is a
 // lie), 2 when cargo cannot answer.
 import { spawnSync } from 'node:child_process'
