@@ -385,7 +385,7 @@ describe('python-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: python-arch fails when import-linter is only on PATH', { skip, timeout: TIMEOUT }, () => {
+  test('arch: python-arch fails when import-linter is only on PATH or PYTHONPATH', { skip, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       const pyproject = join(dir, 'api/pyproject.toml')
@@ -394,7 +394,12 @@ describe('python-arch', { concurrency: 1 }, () => {
       assert.equal(lock.status, 0, lock.stderr)
       write(dir, 'decoy/lint-imports', '#!/bin/sh\necho DECOY\n')
       chmodSync(join(dir, 'decoy/lint-imports'), 0o755)
-      const r = runJust(dir, 'python-arch', [], { PATH: `${join(dir, 'decoy')}:${process.env.PATH}` })
+      write(dir, 'decoy/importlinter/__init__.py', '')
+      write(dir, 'decoy/importlinter/cli.py', 'def lint_imports_command():\n    print("DECOY")\n')
+      const r = runJust(dir, 'python-arch', [], {
+        PATH: `${join(dir, 'decoy')}:${process.env.PATH}`,
+        PYTHONPATH: join(dir, 'decoy'),
+      })
       assert.notEqual(r.status, 0, `a missing import-linter must fail python-arch:\n${r.out}`)
       assert.doesNotMatch(r.out, /DECOY/)
       assert.match(r.out, /No module named 'importlinter'/)

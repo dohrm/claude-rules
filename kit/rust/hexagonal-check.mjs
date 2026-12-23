@@ -85,10 +85,15 @@ for (const name of core) {
   const features = Object.keys(table).filter((f) => !reachesWire(table, f))
   // A dependency only a switched-off feature names is never walked: a default build
   // could pull `sqlx` in under a green. Refused, not guessed.
-  const covered = new Set([...features, ...wire].flatMap((f) => table[f] ?? []))
+  // `x/feat` turns x on, so it covers `dep:x`; the weak `x?/feat` does not. A feature
+  // forwarded to a dev-dependency reaches no walked edge.
+  const named = [...features, ...wire].flatMap((f) => table[f] ?? [])
+  const covered = new Set([...named, ...named.filter((e) => /^[^:?]+\//.test(e)).map((e) => `dep:${e.split('/')[0]}`)])
+  const walked = new Set(members.get(name).dependencies.filter((d) => d.kind !== 'dev').map((d) => d.rename ?? d.name))
+  const production = (e) => e.startsWith('dep:') || walked.has(e.split(/[?/]/)[0])
   for (const f of Object.keys(table)) {
     if (features.includes(f) || wire.includes(f)) continue
-    const hidden = table[f].filter((e) => /[:/]/.test(e) && !covered.has(e))
+    const hidden = table[f].filter((e) => /[:/]/.test(e) && !covered.has(e) && production(e))
     if (hidden.length) {
       fail(1, `${name} feature \`${f}\` turns on a wire feature and also ${hidden.join(', ')}, which no other feature names, so nothing checks it. Move it to the wire feature if it belongs there, or to a feature of its own that \`${f}\` includes.`)
     }

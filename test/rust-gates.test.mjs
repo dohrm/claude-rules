@@ -534,6 +534,31 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
     })
   })
 
+  test('rust-arch accepts an umbrella feature that hides nothing', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n')
+      const utoipa = 'utoipa = { path = "../vendor/utoipa", optional = true }\n'
+      const lib = 'lib = { path = "../vendor/lib", optional = true }\n'
+      const dev = '\n[dev-dependencies]\nlib = { path = "../vendor/lib" }\n'
+      const wire = '\n[features]\nopenapi = ["dep:utoipa"]\n'
+      // `lib/extra` in a feature that stays on already turns lib on.
+      write(dir, 'ws/vendor/lib/Cargo.toml', `${readFileSync(join(ARCH_FIXTURE, 'vendor/lib/Cargo.toml'), 'utf8')}extra = []\n`)
+      domainDeps(dir, utoipa + lib, `${wire}store = ["lib/extra"]\nfull = ["openapi", "dep:lib"]\n`)
+      let r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      // A weak forward does not.
+      domainDeps(dir, utoipa + lib, `${wire}store = ["lib?/extra"]\nfull = ["openapi", "dep:lib"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /and also dep:lib/)
+      // Forwarded to a dev-dependency: no production edge.
+      domainDeps(dir, utoipa, `${dev}${wire}full = ["openapi", "lib/db"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+    })
+  })
+
   test('rust-arch fails on a forbidden crate behind a build-dependency', { skip: skipArch, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)

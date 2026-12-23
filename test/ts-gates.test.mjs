@@ -440,8 +440,10 @@ describe('suppressions carry their reason', { concurrency: 1 }, () => {
 
 // `ts-web-arch` reads the portal-flat module map through the shipped dependency-cruiser
 // config. The clean map passes; each witness breaks one rule on top of it.
-// dependency-cruiser 18 needs Node 22, newer than the repo's floor.
-const skipCruise = skip || (Number(process.versions.node.split('.')[0]) < 22 ? 'dependency-cruiser needs Node 22+' : false)
+// What the locked dependency-cruiser and its watskeburt support, newer than the repo's floor.
+const [major, minor] = process.versions.node.split('.').map(Number)
+const cruises = (major === 22 && minor >= 13) || major === 24 || major >= 26
+const skipCruise = skip || (cruises ? false : 'dependency-cruiser needs Node ^22.13, ^24 or >=26')
 if (process.env.TS_GATES === '1' && skipCruise) throw new Error(`TS_GATES=1 but ${skipCruise}`)
 const assembleArch = (dir, options) => {
   assemble(dir, 'web', options)
