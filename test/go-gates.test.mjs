@@ -69,8 +69,8 @@ const runEnv = {
   GOTOOLCHAIN: 'local',
 }
 
-const runJust = (dir, recipe, overrides = []) => {
-  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: runEnv })
+const runJust = (dir, recipe, overrides = [], env = {}) => {
+  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: { ...runEnv, ...env } })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
@@ -316,6 +316,20 @@ describe('go-arch', { concurrency: 1 }, () => {
       const r = runJust(dir, 'go-arch')
       assert.notEqual(r.status, 0, `go-arch without the rule must fail:\n${r.out}`)
       assert.match(r.out, /go-arch: no hexagonal-core depguard rule in api\/\.golangci\.yml/)
+    })
+  })
+
+  test('arch: go-arch checks this repository when CDPATH names a clean one', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      for (const name of ['repo', 'other']) {
+        mkdirSync(join(outer, name))
+        assembleArch(join(outer, name))
+      }
+      const dir = join(outer, 'repo')
+      write(dir, 'api/internal/core/leak.go', CORE_IMPORTS('github.com/lib/pq', 'pq.Driver'))
+      const r = runJust(dir, 'go-arch', [], { CDPATH: join(outer, 'other') })
+      assert.notEqual(r.status, 0, `the leaking core must fail go-arch:\n${r.out}`)
+      assert.match(r.out, /'github\.com\/lib\/pq' is not allowed/)
     })
   })
 

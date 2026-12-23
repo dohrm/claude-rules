@@ -440,12 +440,15 @@ describe('suppressions carry their reason', { concurrency: 1 }, () => {
 
 // `ts-web-arch` reads the portal-flat module map through the shipped dependency-cruiser
 // config. The clean map passes; each witness breaks one rule on top of it.
+// dependency-cruiser 18 needs Node 22, newer than the repo's floor.
+const skipCruise = skip || (Number(process.versions.node.split('.')[0]) < 22 ? 'dependency-cruiser needs Node 22+' : false)
+if (process.env.TS_GATES === '1' && skipCruise) throw new Error(`TS_GATES=1 but ${skipCruise}`)
 const assembleArch = (dir, options) => {
   assemble(dir, 'web', options)
   cpSync(join(FIXTURE, 'arch'), join(dir, 'api/src'), { recursive: true })
 }
 describe('ts-web-arch', { concurrency: 1 }, () => {
-  test('just ts-web-arch passes the clean module map', { skip, timeout: TIMEOUT }, () => {
+  test('just ts-web-arch passes the clean module map', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       const r = runJust(dir, 'ts-web-arch')
@@ -453,7 +456,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: ts-web-arch fails on a cross-feature import', { skip, timeout: TIMEOUT }, () => {
+  test('arch: ts-web-arch fails on a cross-feature import', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       write(dir, 'api/src/features/billing/logic/who.ts',
@@ -467,7 +470,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: ts-web-arch fails when ui imports a feature', { skip, timeout: TIMEOUT }, () => {
+  test('arch: ts-web-arch fails when ui imports a feature', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       write(dir, 'api/src/ui/invoice-count.tsx',
@@ -479,7 +482,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('just ts-web-arch fails when core imports a feature', { skip, timeout: TIMEOUT }, () => {
+  test('just ts-web-arch fails when core imports a feature', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       write(dir, 'api/src/core/user.ts',
@@ -490,7 +493,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: ts-web-arch fails on the generated client imported outside a feature api', { skip, timeout: TIMEOUT }, () => {
+  test('arch: ts-web-arch fails on the generated client imported outside a feature api', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       // Type-only: a type import couples the component to the contract as much as a value.
@@ -515,7 +518,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('just ts-web-arch fails on a local import it cannot resolve', { skip, timeout: TIMEOUT }, () => {
+  test('just ts-web-arch fails on a local import it cannot resolve', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       // No `paths` in tsconfig: the alias resolves nowhere, so no rule could judge it.
@@ -527,7 +530,7 @@ describe('ts-web-arch', { concurrency: 1 }, () => {
     })
   })
 
-  test('arch: ts-web-arch fails without the module map', { skip, timeout: TIMEOUT }, () => {
+  test('arch: ts-web-arch fails without the module map', { skip: skipCruise, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       rmSync(join(dir, 'api/src/features'), { recursive: true })

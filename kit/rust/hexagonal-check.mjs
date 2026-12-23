@@ -71,9 +71,8 @@ if (stray.length) fail(1, `wire-features names ${stray.join(', ')}, a feature of
 
 const violations = []
 // A feature that includes a wire feature — `default`, an umbrella `full` — would turn
-// it back on, so it is off too — and a dependency only such a feature names directly
-// (`full = ["openapi", "dep:x"]`) is not walked. Only plain names include features:
-// `dep:x` and `x/feat` entries name dependencies.
+// it back on, so it is off too. Only plain names include features: `dep:x` and
+// `x/feat` entries name dependencies.
 const reachesWire = (table, f, seen = new Set()) => {
   if (wire.includes(f)) return true
   if (seen.has(f)) return false
@@ -84,6 +83,16 @@ const reachesWire = (table, f, seen = new Set()) => {
 for (const name of core) {
   const table = members.get(name).features
   const features = Object.keys(table).filter((f) => !reachesWire(table, f))
+  // A dependency only a switched-off feature names is never walked: a default build
+  // could pull `sqlx` in under a green. Refused, not guessed.
+  const covered = new Set([...features, ...wire].flatMap((f) => table[f] ?? []))
+  for (const f of Object.keys(table)) {
+    if (features.includes(f) || wire.includes(f)) continue
+    const hidden = table[f].filter((e) => /[:/]/.test(e) && !covered.has(e))
+    if (hidden.length) {
+      fail(1, `${name} feature \`${f}\` turns on a wire feature and also ${hidden.join(', ')}, which no other feature names, so nothing checks it. Move it to the wire feature if it belongs there, or to a feature of its own that \`${f}\` includes.`)
+    }
+  }
   const tree = cargo([
     'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
     '--prefix', 'depth', '--format', '{p}',

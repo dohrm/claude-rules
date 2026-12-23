@@ -516,6 +516,24 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
     })
   })
 
+  test('arch: rust-arch fails when an umbrella feature hides a dependency behind a wire one', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n')
+      const deps = 'utoipa = { path = "../vendor/utoipa", optional = true }\nsqlx = { path = "../vendor/sqlx", optional = true }\n'
+      const features = '\n[features]\ndefault = ["full"]\nopenapi = ["dep:utoipa"]\n'
+      domainDeps(dir, deps, `${features}full = ["openapi", "dep:sqlx"]\n`)
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain feature `full` turns on a wire feature and also dep:sqlx/)
+      // The advised split makes it visible to the walk.
+      domainDeps(dir, deps, `${features}full = ["openapi", "store"]\nstore = ["dep:sqlx"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate/)
+    })
+  })
+
   test('rust-arch fails on a forbidden crate behind a build-dependency', { skip: skipArch, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
