@@ -7,17 +7,14 @@
 
 ts_node_dir := "."   # overridden from the root justfile (managed block)
 
-# Runs a tool from node_modules, in the package or a parent up to the root justfile's
-# directory (hoisted workspace), and fails when it is absent. Not `npm exec`: it falls
-# back to a global install, its cache or the registry, where `depcruise` is a placeholder
-# that exits 0. Nor above the root: an unrelated install there proves nothing.
-ts_node_local := '''sh -c 'r=$0; t=$1; shift; d=$PWD; while :; do b="$d/node_modules/.bin/$t"; [ -x "$b" ] && exec "$b" "$@"; [ "$d" -ef "$r" ] && break; [ "$d" = / ] && break; d=$(dirname "$d"); done; echo "$t: not in node_modules, from $PWD up to $r — install the devDependencies (npm ci)" >&2; exit 1' ''' + quote(justfile_directory())
+# Runs a tool from the package's node_modules, or fails: local-bin.sh says why not `npm exec`.
+ts_node_local := "sh " + quote(source_directory() / "local-bin.sh") + " " + quote(justfile_directory()) + " " + quote(ts_node_dir)
 
 ts-node-lint:
-    cd {{ts_node_dir}} && {{ts_node_local}} eslint .
+    {{ts_node_local}} eslint .
 ts-node-check: ts-node-lint
-    cd {{ts_node_dir}} && {{ts_node_local}} tsc --noEmit
-    cd {{ts_node_dir}} && {{ts_node_local}} vitest run
+    {{ts_node_local}} tsc --noEmit
+    {{ts_node_local}} vitest run
 
 ts-node-mutate:
-    cd {{ts_node_dir}} && {{ts_node_local}} stryker run --incremental
+    {{ts_node_local}} stryker run --incremental

@@ -49,7 +49,7 @@ const installDeps = (pkg) => {
   assert.equal(r.status, 0, `npm ci must install the witness lock:\n${r.stdout}${r.stderr}`)
 }
 
-const assemble = (dir, flavor) => {
+const assemble = (dir, flavor, { install = true } = {}) => {
   mkdirSync(join(dir, '.dev/kit/common'), { recursive: true })
   writeFileSync(join(dir, '.dev/kit/common/gate.just'), readFileSync(join(REPO, 'kit/common/gate.just')))
   const pkg = join(dir, 'api')
@@ -61,6 +61,7 @@ const assemble = (dir, flavor) => {
   if (flavor === 'ts') {
     mkdirSync(join(dir, '.dev/kit/ts'), { recursive: true })
     writeFileSync(join(dir, '.dev/kit/ts/ts.just'), readFileSync(join(KIT.ts, 'ts.just')))
+    writeFileSync(join(dir, '.dev/kit/ts/local-bin.sh'), readFileSync(join(KIT.ts, 'local-bin.sh')))
     writeFileSync(join(pkg, 'eslint.config.js'), readFileSync(join(KIT.ts, 'eslint.base.js')))
     writeFileSync(join(pkg, 'tsconfig.json'), readFileSync(join(KIT.ts, 'tsconfig.base.json')))
     writeFileSync(join(pkg, 'src/add.ts'), readFileSync(join(FIXTURE, 'floor/add.ts')))
@@ -75,6 +76,7 @@ const assemble = (dir, flavor) => {
   } else if (flavor === 'web') {
     mkdirSync(join(dir, '.dev/kit/ts-web'), { recursive: true })
     writeFileSync(join(dir, '.dev/kit/ts-web/ts-web.just'), readFileSync(join(KIT.web, 'ts-web.just')))
+    writeFileSync(join(dir, '.dev/kit/ts-web/local-bin.sh'), readFileSync(join(KIT.web, 'local-bin.sh')))
     writeFileSync(join(dir, '.dev/kit/ts-web/dependency-cruiser.cjs'), readFileSync(join(KIT.web, 'dependency-cruiser.cjs')))
     writeFileSync(join(pkg, 'eslint.config.js'), readFileSync(join(KIT.web, 'eslint.react.js')))
     writeFileSync(join(pkg, 'tsconfig.json'), readFileSync(join(KIT.web, 'tsconfig.web.json')))
@@ -90,6 +92,7 @@ const assemble = (dir, flavor) => {
   } else if (flavor === 'node') {
     mkdirSync(join(dir, '.dev/kit/ts-node'), { recursive: true })
     writeFileSync(join(dir, '.dev/kit/ts-node/ts-node.just'), readFileSync(join(KIT.node, 'ts-node.just')))
+    writeFileSync(join(dir, '.dev/kit/ts-node/local-bin.sh'), readFileSync(join(KIT.node, 'local-bin.sh')))
     writeFileSync(join(pkg, 'eslint.config.js'), readFileSync(join(KIT.node, 'eslint.node.js')))
     writeFileSync(join(pkg, 'tsconfig.json'), readFileSync(join(KIT.node, 'tsconfig.node.json')))
     writeFileSync(join(pkg, 'src/add.ts'), readFileSync(join(FIXTURE, 'floor/add.ts')))
@@ -104,6 +107,7 @@ const assemble = (dir, flavor) => {
   } else if (flavor === 'tauri') {
     mkdirSync(join(dir, '.dev/kit/ts-tauri'), { recursive: true })
     writeFileSync(join(dir, '.dev/kit/ts-tauri/ts-tauri.just'), readFileSync(join(KIT.tauri, 'ts-tauri.just')))
+    writeFileSync(join(dir, '.dev/kit/ts-tauri/local-bin.sh'), readFileSync(join(KIT.tauri, 'local-bin.sh')))
     writeFileSync(join(pkg, 'eslint.config.js'), readFileSync(join(KIT.tauri, 'eslint.react.js')))
     writeFileSync(join(pkg, 'tsconfig.json'), readFileSync(join(KIT.tauri, 'tsconfig.webview.json')))
     writeFileSync(join(pkg, 'src/add-one.tsx'), readFileSync(join(FIXTURE, 'react/add-one.tsx')))
@@ -118,7 +122,7 @@ const assemble = (dir, flavor) => {
   } else {
     throw new Error(`unknown flavor ${flavor}`)
   }
-  installDeps(pkg)
+  if (install) installDeps(pkg)
 }
 
 const runJust = (dir, recipe, env = {}) => {
@@ -435,8 +439,8 @@ describe('suppressions carry their reason', { concurrency: 1 }, () => {
 
 // `ts-web-arch` reads the portal-flat module map through the shipped dependency-cruiser
 // config. The clean map passes; each witness breaks one rule on top of it.
-const assembleArch = (dir) => {
-  assemble(dir, 'web')
+const assembleArch = (dir, options) => {
+  assemble(dir, 'web', options)
   cpSync(join(FIXTURE, 'arch'), join(dir, 'api/src'), { recursive: true })
 }
 describe('ts-web-arch', { concurrency: 1 }, () => {
@@ -557,9 +561,8 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
   for (const [flavor, recipes] of Object.entries(RECIPES)) {
     test(`${flavor}: every recipe fails when its tool is not installed`, { skip, timeout: TIMEOUT }, () => {
       withTmpRepo((dir) => {
-        if (flavor === 'web') assembleArch(dir)
-        else assemble(dir, flavor)
-        rmSync(join(dir, 'api/node_modules'), { recursive: true })
+        if (flavor === 'web') assembleArch(dir, { install: false })
+        else assemble(dir, flavor, { install: false })
         const env = withDecoys(dir)
         for (const recipe of recipes) {
           const r = runJust(dir, recipe, env)
@@ -592,9 +595,8 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
       withTmpRepo((outer) => {
         const dir = join(outer, 'repo')
         mkdirSync(dir)
-        if (flavor === 'web') assembleArch(dir)
-        else assemble(dir, flavor)
-        rmSync(join(dir, 'api/node_modules'), { recursive: true })
+        if (flavor === 'web') assembleArch(dir, { install: false })
+        else assemble(dir, flavor, { install: false })
         withDecoys(outer)
         mkdirSync(join(outer, 'node_modules'))
         renameSync(join(outer, 'decoy/bin'), join(outer, 'node_modules/.bin'))
@@ -607,6 +609,33 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
       })
     })
   }
+
+  test('a package directory outside the repository is refused, CDPATH included', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      const dir = join(outer, 'repo')
+      mkdirSync(dir)
+      assembleArch(dir, { install: false })
+      withDecoys(outer)
+      mkdirSync(join(outer, 'other/api/node_modules'), { recursive: true })
+      mkdirSync(join(outer, 'other/api/src/ui'), { recursive: true })
+      renameSync(join(outer, 'decoy/bin'), join(outer, 'other/api/node_modules/.bin'))
+      const redirected = runJust(dir, 'ts-web-arch', { CDPATH: join(outer, 'other') })
+      assert.notEqual(redirected.status, 0, redirected.out)
+      assert.match(redirected.out, /depcruise: not in node_modules/)
+      const justfile = join(dir, 'justfile')
+      writeFileSync(justfile, readFileSync(justfile, 'utf8').replace('ts_web_dir := "api"', 'ts_web_dir := "../other/api"'))
+      const outside = runJust(dir, 'ts-web-arch')
+      assert.notEqual(outside.status, 0, outside.out)
+      assert.doesNotMatch(outside.out, /DECOY/)
+      assert.match(outside.out, /is outside the repository/)
+    })
+  })
+
+  test('every ts kit ships the same local-bin.sh', () => {
+    const floor = readFileSync(join(KIT.ts, 'local-bin.sh'), 'utf8')
+    for (const kit of [KIT.web, KIT.node, KIT.tauri])
+      assert.equal(readFileSync(join(kit, 'local-bin.sh'), 'utf8'), floor, kit)
+  })
 
   test('a workspace install hoisted to the repo root is found', { skip, timeout: TIMEOUT }, () => {
     withTmpRepo((dir) => {
