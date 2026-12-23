@@ -26,12 +26,21 @@ case "$package/" in
     ;;
 esac
 
+# Every .bin on the way up goes on PATH, nearest first: a tool may call another one.
+bin=
+bins=
 dir=$package
 while :; do
-    bin="${dir%/}/node_modules/.bin/$tool"
-    if [ -x "$bin" ]; then exec "$bin" "$@"; fi
+    here="${dir%/}/node_modules/.bin"
+    if [ -d "$here" ]; then bins="$bins$here:"; fi
+    if [ -z "$bin" ] && [ -x "$here/$tool" ]; then bin="$here/$tool"; fi
     if [ "$dir" = "$root" ]; then break; fi
     dir=$(dirname "$dir")
 done
+if [ -n "$bin" ]; then
+    PATH="$bins$PATH"
+    export PATH
+    exec "$bin" "$@"
+fi
 echo "$tool: not in node_modules, from $package up to $root — install the devDependencies (npm ci)" >&2
 exit 1

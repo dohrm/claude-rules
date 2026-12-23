@@ -5,7 +5,7 @@
 // job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { REPO, withTmpRepo } from './helpers.mjs'
@@ -644,6 +644,26 @@ describe('ts recipes run local binaries only', { concurrency: 1 }, () => {
       const r = runJust(dir, 'ts-lint')
       assert.equal(r.status, 0, r.out)
       assert.match(r.out, /DECOY/)
+    })
+  })
+
+  test('a tool finds the other local tools, nearest first, before a global one', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assemble(dir, 'ts', { install: false })
+      const env = withDecoys(dir)
+      const bin = (rel, body) => {
+        write(dir, rel, `#!/bin/sh\n${body}\n`)
+        chmodSync(join(dir, rel), 0o755)
+      }
+      bin('api/node_modules/.bin/eslint', 'near && far')
+      bin('api/node_modules/.bin/near', 'echo NEAR-PACKAGE')
+      bin('node_modules/.bin/near', 'echo NEAR-ROOT')
+      bin('node_modules/.bin/far', 'echo FAR-ROOT')
+      bin('decoy/bin/far', 'echo DECOY')
+      const r = runJust(dir, 'ts-lint', env)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /NEAR-PACKAGE\nFAR-ROOT/)
+      assert.doesNotMatch(r.out, /NEAR-ROOT|DECOY/)
     })
   })
 
