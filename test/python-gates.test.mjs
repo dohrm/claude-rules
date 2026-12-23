@@ -6,7 +6,7 @@
 // tool is a red job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -67,8 +67,8 @@ const runEnv = {
   UV_LINK_MODE: 'copy',
 }
 
-const runJust = (dir, recipe, overrides = []) => {
-  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: runEnv })
+const runJust = (dir, recipe, overrides = [], env = {}) => {
+  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: { ...runEnv, ...env } })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
@@ -368,6 +368,43 @@ describe('python-arch', { concurrency: 1 }, () => {
       const r = runJust(dir, 'python-arch')
       assert.notEqual(r.status, 0, `python-arch without a contract must fail:\n${r.out}`)
       assert.match(r.out, /python-arch: no import-linter contract in api\/pyproject\.toml/)
+    })
+  })
+
+  test('arch: python-arch checks this repository when CDPATH names a clean one', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      for (const name of ['repo', 'other']) {
+        mkdirSync(join(outer, name))
+        assembleArch(join(outer, name))
+      }
+      const dir = join(outer, 'repo')
+      write(dir, DOMAIN, 'import sqlalchemy\n\nUSED = sqlalchemy\n')
+      const r = runJust(dir, 'python-arch', [], { CDPATH: join(outer, 'other') })
+      assert.notEqual(r.status, 0, `the leaking domain must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /gate_arch\.domain is not allowed to import sqlalchemy/)
+    })
+  })
+
+  test('arch: python-arch fails when import-linter is only on PATH or PYTHONPATH', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      const pyproject = join(dir, 'api/pyproject.toml')
+      writeFileSync(pyproject, readFileSync(pyproject, 'utf8').replace(/^dev = \["import-linter==.*"\]$/m, 'dev = []'))
+      // Synced first: the decoys below would break the package's own build.
+      const sync = spawnSync('uv', ['sync'], { cwd: join(dir, 'api'), encoding: 'utf8', env: runEnv })
+      assert.equal(sync.status, 0, sync.stderr)
+      write(dir, 'decoy/lint-imports', '#!/bin/sh\necho DECOY\n')
+      chmodSync(join(dir, 'decoy/lint-imports'), 0o755)
+      write(dir, 'decoy/importlinter/__init__.py', '')
+      write(dir, 'decoy/importlinter/cli.py', 'def lint_imports_command():\n    print("DECOY")\n')
+      write(dir, 'decoy/tomllib.py', 'def load(f):\n    return {}\n')
+      const r = runJust(dir, 'python-arch', [], {
+        PATH: `${join(dir, 'decoy')}:${process.env.PATH}`,
+        PYTHONPATH: join(dir, 'decoy'),
+      })
+      assert.notEqual(r.status, 0, `a missing import-linter must fail python-arch:\n${r.out}`)
+      assert.doesNotMatch(r.out, /DECOY/)
+      assert.match(r.out, /No module named 'importlinter'/)
     })
   })
 

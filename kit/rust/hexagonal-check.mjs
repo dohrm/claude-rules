@@ -16,6 +16,9 @@
 // `db = { package = "sqlx" }` is still sqlx. The walk is transitive — cargo-deny's
 // `wrappers` sees the direct parent only — over normal and build edges on every
 // target; dev-dependencies are out, so a core test may drive an adapter.
+// Known limit: a path does not say whether it belongs to the crate or to its build
+// script, so a feature mix that changes a package used by both can be missed or wrongly
+// reported (dohrm/paula#4).
 // Exit 1 on a violation or a missing declaration (a green that checked nothing is a
 // lie), 2 when cargo cannot answer.
 import { spawnSync } from 'node:child_process'
@@ -71,9 +74,8 @@ if (stray.length) fail(1, `wire-features names ${stray.join(', ')}, a feature of
 
 const violations = []
 // A feature that includes a wire feature — `default`, an umbrella `full` — would turn
-// it back on, so it is off too — and a dependency only such a feature names directly
-// (`full = ["openapi", "dep:x"]`) is not walked. Only plain names include features:
-// `dep:x` and `x/feat` entries name dependencies.
+// it back on, so it is off too. Only plain names include features: `dep:x` and
+// `x/feat` entries name dependencies.
 const reachesWire = (table, f, seen = new Set()) => {
   if (wire.includes(f)) return true
   if (seen.has(f)) return false
@@ -81,37 +83,86 @@ const reachesWire = (table, f, seen = new Set()) => {
   return (table[f] ?? []).some((e) => !/[:/]/.test(e) && reachesWire(table, e, seen))
 }
 
-for (const name of core) {
-  const table = members.get(name).features
-  const features = Object.keys(table).filter((f) => !reachesWire(table, f))
+// A member's dependency graph with exactly `features` on, from the lines
+// `<depth><name> v<version> (<source>)|<features> (*)`. A node is a package with its
+// features: resolver 2 can build one version twice, with a different subtree each time.
+// Cargo prints a shared subtree once and marks the other places `(*)`, so the graph is
+// rebuilt before it is walked. No color: a CI that forces it would wrap that mark.
+const graphOf = (name, features, kinds = 'normal,build') => {
   const tree = cargo([
-    'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
-    '--prefix', 'depth', '--format', '{p}',
+    'tree', '-p', name, '-e', kinds, '--target', 'all', '--no-default-features',
+    '--prefix', 'depth', '--format', '{p}|{f}', '--color', 'never',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
-  // `<depth><name> v<version> …`: the path to a line is the last name seen at each
-  // shallower depth. Below a violation, nothing more is reported.
-  const path = []
-  const seen = new Set()
-  let skipBelow = Infinity
+  const children = new Map()
+  const at = []
   for (const line of tree.split('\n')) {
-    const m = /^(\d+)(\S+) v/.exec(line)
+    const m = /^(\d+)(\S+ v.*?)(?: \(\*\))?$/.exec(line.trimEnd())
     if (!m) continue
     const depth = Number(m[1])
-    const dep = m[2]
-    path.length = depth
-    path.push(dep)
-    if (depth > skipBelow) continue
-    skipBelow = Infinity
-    if (depth === 0) continue
-    const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
-      : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
-      : null
-    if (!why) continue
-    skipBelow = depth
+    at.length = depth
+    if (depth) children.set(at[depth - 1], (children.get(at[depth - 1]) ?? new Set()).add(m[2]))
+    at.push(m[2])
+  }
+  return { root: at[0], children }
+}
+const nameOf = (node) => node.split(' v')[0]
+// Compared between trees, so without the features, but with version and source: a graph
+// can hold two versions of one crate.
+const packageOf = (node) => node.slice(0, node.lastIndexOf('|'))
+
+// Each forbidden package the root reaches, by a shortest path. Nothing below a reported
+// one is followed. A path some `known` graph has whole, package by package, does not count:
+// sharing only its edges would let two harmless halves hide a new path.
+const walk = ({ root, children }, known = []) => {
+  const hits = []
+  const seen = new Set()
+  // `places`: where the same path leads in each known graph.
+  const queue = [{ path: [root], places: known.map((g) => new Set([g.root])) }]
+  for (const { path, places: before } of queue) {
+    for (const node of children.get(path.at(-1)) ?? []) {
+      const places = before.map((nodes, i) => new Set([...nodes]
+        .flatMap((n) => [...(known[i].children.get(n) ?? [])])
+        .filter((n) => packageOf(n) === packageOf(node))))
+      const dep = nameOf(node)
+      const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
+        : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
+        : null
+      if (why && places.every((nodes) => nodes.size === 0)) {
+        hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
+        continue
+      }
+      // A known forbidden crate may still gain another one below it.
+      const state = JSON.stringify([node, places.map((nodes) => [...nodes].sort())])
+      if (seen.has(state)) continue
+      seen.add(state)
+      queue.push({ path: [...path, node], places })
+    }
+  }
+  return hits
+}
+
+for (const name of core) {
+  const table = members.get(name).features
+  const all = Object.keys(table)
+  const on = all.filter((f) => !reachesWire(table, f))
+  const found = walk(graphOf(name, on))
+  // A feature that includes a wire one (`full = ["openapi", "dep:sqlx"]`) is off with
+  // it, so the tree above misses what it adds, and so do the wire features alone. With
+  // everything on it shows: a path neither of them has.
+  const wireOn = wire.filter((f) => all.includes(f))
+  // Normal edges alone first: resolver 2 can build a dependency for the build script with
+  // features ours does not have, and that path must not stand in for ours.
+  for (const kinds of wireOn.length ? ['normal', 'normal,build'] : []) {
+    for (const hit of walk(graphOf(name, all, kinds), [graphOf(name, on, kinds), graphOf(name, wireOn, kinds)])) {
+      found.push({ ...hit, path: `${hit.path} (only when a wire feature and another one are both on)` })
+    }
+  }
+  const seen = new Set()
+  for (const { dep, why, path } of found) {
     if (seen.has(dep)) continue
     seen.add(dep)
-    violations.push(`${name} reaches ${dep}, ${why}: ${path.join(' → ')}`)
+    violations.push(`${name} reaches ${dep}, ${why}: ${path}`)
   }
 }
 
