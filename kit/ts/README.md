@@ -28,7 +28,8 @@ runs `just ts-check`.
 | `just ts-check` | 2 | pre-push, `just check` | ts-lint · `tsc --noEmit` · `vitest run` |
 | `just ts-mutate` | 3 | coherent block, never a hook | `stryker run --incremental` |
 
-Every recipe line is `npm exec --no-install`. The gate is only worth its
+Every recipe runs its tool from `node_modules` (the package or a parent) and
+fails when it is absent. The gate is only worth its
 exit code if it ran the binaries from the committed lock (`npm ci` on
 the runner, then these recipes). Do not wrap them in `npm run lint`.
 

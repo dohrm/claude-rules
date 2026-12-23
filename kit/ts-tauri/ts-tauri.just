@@ -9,11 +9,14 @@
 
 ts_tauri_dir := "."   # overridden from the root justfile (managed block)
 
+# Runs a tool from the package's node_modules, or fails: local-bin.sh says why not `npm exec`.
+ts_tauri_local := "sh " + quote(source_directory() / "local-bin.sh") + " " + quote(justfile_directory()) + " " + quote(ts_tauri_dir)
+
 ts-tauri-lint:
-    cd {{ts_tauri_dir}} && npm exec --no-install -- eslint .
+    {{ts_tauri_local}} eslint .
 ts-tauri-check: ts-tauri-lint
-    cd {{ts_tauri_dir}} && npm exec --no-install -- tsc --noEmit
-    cd {{ts_tauri_dir}} && npm exec --no-install -- vitest run
+    {{ts_tauri_local}} tsc --noEmit
+    {{ts_tauri_local}} vitest run
 
 ts-tauri-mutate:
-    cd {{ts_tauri_dir}} && npm exec --no-install -- stryker run --incremental
+    {{ts_tauri_local}} stryker run --incremental

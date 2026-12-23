@@ -26,7 +26,7 @@ matching derivative README).
 
 Derivatives add an overlay, not a second language: `ts-web` / `ts-tauri`
 ship react-hooks + jsx-a11y + DOM; `ts-node` ships Node globals and no
-DOM. Every recipe line is `npm exec --no-install`.
+DOM. Recipes run tools from `node_modules` only.
 
 No `@ts-ignore`; no `@ts-expect-error` / `eslint-disable` without a reason
 on the same line (`ban-ts-comment`, `require-description`: `-- <reason>`).

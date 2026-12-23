@@ -10,20 +10,21 @@
 # Recipes name the tools. Copy eslint.base.js → eslint.config.js and
 # tsconfig.base.json → tsconfig.json. Map: README.md.
 #
-# `npm exec --no-install` is the lock: the gate runs the binaries in
-# node_modules, never a floating npx download. `npm ci` belongs in CI
-# before `just ts-check`, not in these recipes.
+# `npm ci` belongs in CI before `just ts-check`, not in these recipes.
 
 ts_dir := "."      # overridden from the root justfile (managed block)
 
+# Runs a tool from the package's node_modules, or fails: local-bin.sh says why not `npm exec`.
+ts_local := "sh " + quote(source_directory() / "local-bin.sh") + " " + quote(justfile_directory()) + " " + quote(ts_dir)
+
 ts-lint:
-    cd {{ts_dir}} && npm exec --no-install -- eslint .
+    {{ts_local}} eslint .
 ts-check: ts-lint
-    cd {{ts_dir}} && npm exec --no-install -- tsc --noEmit
-    cd {{ts_dir}} && npm exec --no-install -- vitest run
+    {{ts_local}} tsc --noEmit
+    {{ts_local}} vitest run
 
 # StrykerJS has no `--since`: it has `--incremental`. First run full; later
 # runs reuse the report. Needs @stryker-mutator/core + a runner, then
 # `npx stryker init`. Gitignore reports/.
 ts-mutate:
-    cd {{ts_dir}} && npm exec --no-install -- stryker run --incremental
+    {{ts_local}} stryker run --incremental
