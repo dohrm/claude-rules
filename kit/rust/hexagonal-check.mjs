@@ -107,29 +107,32 @@ const nameOf = (node) => node.split(' v')[0]
 // Compared between trees, so without the features, but with version and source: a graph
 // can hold two versions of one crate.
 const packageOf = (node) => node.slice(0, node.lastIndexOf('|'))
-const edge = (parent, node) => `${packageOf(parent)} → ${packageOf(node)}`
-const edgesOf = ({ children }) => [...children].flatMap(([parent, nodes]) => [...nodes].map((n) => edge(parent, n)))
 
 // Each forbidden package the root reaches, by a shortest path. Nothing below one is
-// followed. With `known`, only a path that takes an edge outside it counts.
-const walk = ({ root, children }, known) => {
+// followed. A path some `known` graph has whole, package by package, does not count:
+// sharing only its edges would let two harmless halves hide a new path.
+const walk = ({ root, children }, known = []) => {
   const hits = []
   const seen = new Set()
-  const queue = [{ path: [root], counts: !known }]
-  for (const { path, counts: before } of queue) {
-    const parent = path.at(-1)
-    for (const node of children.get(parent) ?? []) {
-      const counts = before || !known.has(edge(parent, node))
+  // `places`: where the same path leads in each known graph.
+  const queue = [{ path: [root], places: known.map((g) => new Set([g.root])) }]
+  for (const { path, places: before } of queue) {
+    for (const node of children.get(path.at(-1)) ?? []) {
+      const places = before.map((nodes, i) => new Set([...nodes]
+        .flatMap((n) => [...(known[i].children.get(n) ?? [])])
+        .filter((n) => packageOf(n) === packageOf(node))))
       const dep = nameOf(node)
       const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
         : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
         : null
       if (why) {
-        if (counts) hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
-      } else if (!seen.has(`${counts} ${node}`)) {
-        seen.add(`${counts} ${node}`)
-        queue.push({ path: [...path, node], counts })
+        if (places.every((nodes) => nodes.size === 0)) hits.push({ dep, why, path: [...path, node].map(nameOf).join(' → ') })
+        continue
       }
+      const state = JSON.stringify([node, places.map((nodes) => [...nodes].sort())])
+      if (seen.has(state)) continue
+      seen.add(state)
+      queue.push({ path: [...path, node], places })
     }
   }
   return hits
@@ -142,11 +145,10 @@ for (const name of core) {
   const found = walk(checked)
   // A feature that includes a wire one (`full = ["openapi", "dep:sqlx"]`) is off with
   // it, so the tree above misses what it adds, and so do the wire features alone. With
-  // everything on it shows: a path that takes an edge neither of them has.
+  // everything on it shows: a path neither of them has.
   const wireOn = wire.filter((f) => all.includes(f))
   if (wireOn.length) {
-    const known = new Set([...edgesOf(checked), ...edgesOf(graphOf(name, wireOn))])
-    for (const hit of walk(graphOf(name, all), known)) {
+    for (const hit of walk(graphOf(name, all), [checked, graphOf(name, wireOn)])) {
       found.push({ ...hit, path: `${hit.path} (only when a wire feature and another one are both on)` })
     }
   }

@@ -575,6 +575,11 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
         const r = runArch(dir)
         assert.equal(r.status, 0, `${features}\n${r.out}`)
       }
+      // The same two builds of lib, but a mix turns `db` on in ours.
+      domainDeps(dir, `${optional('bson')}lib = { path = "../vendor/lib" }\n`, '\n[features]\nopenapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → lib → sqlx/)
     })
   })
 
