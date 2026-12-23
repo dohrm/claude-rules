@@ -390,12 +390,14 @@ describe('python-arch', { concurrency: 1 }, () => {
       assembleArch(dir)
       const pyproject = join(dir, 'api/pyproject.toml')
       writeFileSync(pyproject, readFileSync(pyproject, 'utf8').replace(/^dev = \["import-linter==.*"\]$/m, 'dev = []'))
-      const lock = spawnSync('uv', ['lock'], { cwd: join(dir, 'api'), encoding: 'utf8', env: runEnv })
-      assert.equal(lock.status, 0, lock.stderr)
+      // Synced first: the decoys below would break the package's own build.
+      const sync = spawnSync('uv', ['sync'], { cwd: join(dir, 'api'), encoding: 'utf8', env: runEnv })
+      assert.equal(sync.status, 0, sync.stderr)
       write(dir, 'decoy/lint-imports', '#!/bin/sh\necho DECOY\n')
       chmodSync(join(dir, 'decoy/lint-imports'), 0o755)
       write(dir, 'decoy/importlinter/__init__.py', '')
       write(dir, 'decoy/importlinter/cli.py', 'def lint_imports_command():\n    print("DECOY")\n')
+      write(dir, 'decoy/tomllib.py', 'def load(f):\n    return {}\n')
       const r = runJust(dir, 'python-arch', [], {
         PATH: `${join(dir, 'decoy')}:${process.env.PATH}`,
         PYTHONPATH: join(dir, 'decoy'),

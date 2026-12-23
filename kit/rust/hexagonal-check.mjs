@@ -80,35 +80,44 @@ const reachesWire = (table, f, seen = new Set()) => {
   return (table[f] ?? []).some((e) => !/[:/]/.test(e) && reachesWire(table, e, seen))
 }
 
-// Every forbidden edge of a member's tree with exactly `features` on, by
-// `<parent> → <crate>`. `<depth><name> v<version> …`: the path to a line is the last
-// name seen at each shallower depth. Below a violation, nothing more is reported.
+// Every forbidden edge of a member's tree with exactly `features` on, each with a
+// shortest path to it. Nothing below a forbidden crate is followed.
 const forbiddenEdges = (name, features) => {
   const tree = cargo([
     'tree', '-p', name, '-e', 'normal,build', '--target', 'all', '--no-default-features',
     '--prefix', 'depth', '--format', '{p}',
     ...(features.length ? ['--features', features.join(',')] : []),
   ])
-  const edges = new Map()
-  const path = []
-  let skipBelow = Infinity
+  // `<depth><name> v<version> (<source>) (*)`. The whole identity is the key: a graph can
+  // hold two versions of one crate. Cargo prints a shared subtree once and marks the
+  // other places `(*)`, so the graph is rebuilt before it is walked.
+  const nameOf = (pkg) => pkg.split(' v')[0]
+  const graph = new Map()
+  const at = []
   for (const line of tree.split('\n')) {
-    const m = /^(\d+)(\S+) v/.exec(line)
+    const m = /^(\d+)(\S+ v.*?)(?: \(\*\))?$/.exec(line.trimEnd())
     if (!m) continue
     const depth = Number(m[1])
-    const dep = m[2]
-    path.length = depth
-    path.push(dep)
-    if (depth > skipBelow) continue
-    skipBelow = Infinity
-    if (depth === 0) continue
-    const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
-      : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
-      : null
-    if (!why) continue
-    skipBelow = depth
-    const edge = path.slice(-2).join(' → ')
-    if (!edges.has(edge)) edges.set(edge, { dep, why, path: path.join(' → ') })
+    at.length = depth
+    if (depth) graph.set(at[depth - 1], (graph.get(at[depth - 1]) ?? new Set()).add(m[2]))
+    at.push(m[2])
+  }
+  const edges = new Map()
+  const queue = [[at[0]]]
+  const seen = new Set()
+  for (const path of queue) {
+    const parent = path.at(-1)
+    for (const pkg of graph.get(parent) ?? []) {
+      const dep = nameOf(pkg)
+      const why = FORBIDDEN.has(dep) ? 'an infrastructure crate'
+        : members.has(dep) && !core.includes(dep) ? 'a non-core workspace member (an adapter)'
+        : null
+      if (why) edges.set(`${parent} → ${pkg}`, { dep, why, path: [...path, pkg].map(nameOf).join(' → ') })
+      else if (!seen.has(pkg)) {
+        seen.add(pkg)
+        queue.push([...path, pkg])
+      }
+    }
   }
   return edges
 }

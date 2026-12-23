@@ -523,12 +523,22 @@ describe('rust-arch boundary check', { concurrency: 1 }, () => {
     withTmpRepo((dir) => {
       assembleArch(dir)
       hexagonal(dir, WIRED)
+      const crate = (at, name, version, rest) => {
+        write(dir, `ws/vendor/${at}/Cargo.toml`, `[package]\nname = "${name}"\nversion = "${version}"\nedition = "2021"\n\n[dependencies]\n${rest}`)
+        write(dir, `ws/vendor/${at}/src/lib.rs`, '')
+      }
+      crate('lib2', 'lib', '0.2.0', 'sqlx = { path = "../sqlx", optional = true }\n\n[features]\ndb = ["dep:sqlx"]\n')
+      crate('bson', 'bson', '0.1.0', 'lib = { path = "../lib" }\n')
       // Each default build compiles the crate; the first case once passed.
       for (const [deps, features, path] of [
         [optional('utoipa') + optional('sqlx'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:sqlx"]', 'sqlx, an infrastructure crate: domain → sqlx'],
         [optional('lib'), 'openapi = ["dep:lib"]\nstore = ["lib?/db"]\nfull = ["openapi", "store"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
         // The wire feature brings serde_json in too, but not from the domain itself.
         [optional('utoipa') + optional('serde_json'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:serde_json"]', 'serde_json, an infrastructure crate: domain → serde_json'],
+        // Two versions of lib: the wire one is allowed, the other is not.
+        [`${optional('lib')}lib2 = { package = "lib", path = "../vendor/lib2", optional = true }\n`, 'openapi = ["lib/db"]\nfull = ["openapi", "lib2/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // Cargo prints lib's subtree under bson, which the wire feature allows.
+        [optional('bson') + optional('lib'), 'openapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
       ]) {
         domainDeps(dir, deps, `\n[features]\ndefault = ["full"]\n${features}\n`)
         const r = runArch(dir)
