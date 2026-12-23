@@ -29,6 +29,17 @@ go-check: go-lint && (_audit-gate go_dir "go.sum" go_audit)
     cd {{go_dir}} && go test -race ./...
     cd {{go_dir}} && go build ./...
 
+# The hexagonal dependency rule, opt-in: add `go-arch` to your `check` recipe. The
+# `hexagonal-core` depguard rule in {{go_dir}}/.golangci.yml is the declaration —
+# which files are core, which imports they may not make — so the recipe fails when
+# that rule is absent or its module path is still the placeholder: a green over no
+# rule checked nothing. The forbidden list and its why are in golangci.base.yml.
+# The absolute path keeps an inherited CDPATH from checking another project.
+go-arch:
+    @cd {{quote(justfile_directory() / go_dir)}} && grep -Eq '^[[:space:]]*hexagonal-core:' .golangci.yml || { echo "go-arch: no hexagonal-core depguard rule in {{go_dir}}/.golangci.yml. Copy it from .dev/kit/go/golangci.base.yml (linters.settings.depguard.rules) and point its files at your core packages (rules/hexagonal/go.md)." >&2; exit 1; }
+    @cd {{quote(justfile_directory() / go_dir)}} && ! grep -q 'example.com/yourmodule' .golangci.yml || { echo "go-arch: the hexagonal-core rule in {{go_dir}}/.golangci.yml still denies example.com/yourmodule/internal/infra. Replace example.com/yourmodule with the module path in go.mod, or the core may import its adapters unseen." >&2; exit 1; }
+    cd {{quote(justfile_directory() / go_dir)}} && golangci-lint run --enable-only depguard ./...
+
 # Time-dependent: its verdict moves with the advisory database, not with the diff.
 # Override `go_audit`, never the recipe: `go-check` runs the same command when go.sum
 # changed. A standard-library finding is fixed by the Go toolchain version (runner

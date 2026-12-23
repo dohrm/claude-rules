@@ -385,3 +385,240 @@ describe('rust quality gates', { concurrency: 1 }, () => {
     })
   })
 })
+
+// `just rust-arch` over `cargo tree -p <core member>`: the workspace declares its
+// core, and the core reaches no infrastructure crate and no adapter member. Path
+// crates only — `sqlx` and `serde_json` here are local stand-ins, matched by package
+// name — so it runs offline.
+const ARCH_FIXTURE = join(REPO, 'test', 'fixtures', 'rust-arch')
+const DOMAIN = 'ws/domain/Cargo.toml'
+const DOMAIN_TOML = readFileSync(join(ARCH_FIXTURE, 'domain/Cargo.toml'), 'utf8')
+const skipArch = missing('just', ['--version']) ? 'just not installed'
+  : missing('cargo', ['--version']) ? 'cargo not installed'
+  : false
+
+const assembleArch = (dir) => {
+  mkdirSync(join(dir, '.dev/kit/rust'), { recursive: true })
+  for (const f of ['rust.just', 'hexagonal-check.mjs']) {
+    writeFileSync(join(dir, '.dev/kit/rust', f), readFileSync(join(KIT_RUST, f)))
+  }
+  cpSync(ARCH_FIXTURE, join(dir, 'ws'), { recursive: true })
+  writeFileSync(
+    join(dir, 'justfile'),
+    'set allow-duplicate-recipes := true\nset allow-duplicate-variables := true\n'
+      + "import '.dev/kit/rust/rust.just'\n"
+      + 'rust_dir := "ws"\n',
+  )
+}
+
+const runArch = (dir, env = {}) => {
+  const r = spawnSync('just', ['rust-arch'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CARGO_NET_OFFLINE: 'true', ...env },
+  })
+  if (r.error) throw r.error
+  return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
+}
+
+// `tail` is raw TOML appended to the domain manifest: other tables, `[features]`.
+const domainDeps = (dir, deps, tail = '') => write(
+  dir,
+  DOMAIN,
+  DOMAIN_TOML.replace('[dependencies]\n', `[dependencies]\n${deps}`) + tail,
+)
+
+const hexagonal = (dir, body) => {
+  const root = join(dir, 'ws/Cargo.toml')
+  writeFileSync(root, readFileSync(root, 'utf8').replace(/\[workspace\.metadata\.hexagonal\][^[]*/, body))
+}
+
+describe('rust-arch boundary check', { concurrency: 1 }, () => {
+  test('arch: rust-arch fails without a declared core', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, '')
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /no core declared/)
+      assert.match(r.out, /ws\/Cargo\.toml:/)
+      assert.match(r.out, /\[workspace\.metadata\.hexagonal\]/)
+    })
+  })
+
+  test('arch: rust-arch fails on a forbidden crate behind an optional renamed dependency', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, 'db = { package = "sqlx", path = "../vendor/sqlx", optional = true }\n')
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate: domain → sqlx/)
+      // Transitive: the wrapper is not forbidden, what it pulls in is.
+      domainDeps(dir, 'store = { package = "orm", path = "../vendor/orm", optional = true }\n')
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate: domain → orm → sqlx/)
+    })
+  })
+
+  test('arch: rust-arch fails when core depends on an adapter member', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      // The adapter stops depending on the domain, else cargo refuses the cycle.
+      const adapter = join(dir, 'ws/adapter/Cargo.toml')
+      writeFileSync(adapter, readFileSync(adapter, 'utf8').replace(/^domain = .*\n/m, ''))
+      domainDeps(dir, 'adapter = { path = "../adapter" }\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches adapter, a non-core workspace member/)
+    })
+  })
+
+  test('arch: rust-arch passes a clean core with a dev-dependency on an adapter', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, '', '\n[dev-dependencies]\nadapter = { path = "../adapter" }\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /rust-arch: core domain — no infrastructure crate, no adapter member/)
+    })
+  })
+
+  test('arch: rust-arch passes a clean core when an adapter enables a feature that pulls a forbidden crate', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      // One workspace graph would unify `lib/db` into the domain's view of lib.
+      domainDeps(dir, 'lib = { path = "../vendor/lib" }\n')
+      const adapter = join(dir, 'ws/adapter/Cargo.toml')
+      writeFileSync(adapter, `${readFileSync(adapter, 'utf8')}lib = { path = "../vendor/lib", features = ["db"] }\n`)
+      const r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /rust-arch: core domain — no infrastructure crate/)
+    })
+  })
+
+  test('arch: rust-arch passes a declared wire feature that pulls serde_json', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, 'utoipa = { path = "../vendor/utoipa", optional = true }\n', '\n[features]\nopenapi = ["dep:utoipa"]\n')
+      // Undeclared, the feature is on like any other, and its serde_json is caught.
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches serde_json, an infrastructure crate: domain → utoipa → serde_json/)
+      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      assert.match(r.out, /wire features openapi off/)
+      // Neither `default` nor an umbrella feature turns it back on.
+      domainDeps(dir, 'utoipa = { path = "../vendor/utoipa", optional = true }\n', '\n[features]\ndefault = ["full"]\nfull = ["openapi"]\nopenapi = ["dep:utoipa"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+    })
+  })
+
+  const WIRED = '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["openapi"]\n'
+  const optional = (name) => `${name} = { path = "../vendor/${name}", optional = true }\n`
+
+  test('arch: rust-arch fails on a crate only a mix with a wire feature brings in', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, WIRED)
+      const crate = (at, name, version, rest) => {
+        write(dir, `ws/vendor/${at}/Cargo.toml`, `[package]\nname = "${name}"\nversion = "${version}"\nedition = "2021"\n\n[dependencies]\n${rest}`)
+        write(dir, `ws/vendor/${at}/src/lib.rs`, '')
+      }
+      crate('lib2', 'lib', '0.2.0', 'sqlx = { path = "../sqlx", optional = true }\n\n[features]\ndb = ["dep:sqlx"]\n')
+      crate('bson', 'bson', '0.1.0', 'lib = { path = "../lib" }\n')
+      crate('helper', 'helper', '0.1.0', 'serde_json = { path = "../serde_json" }\n')
+      crate('utoipa', 'utoipa', '0.1.0', 'serde_json = { path = "../serde_json" }\nhelper = { path = "../helper" }\n')
+      // Each default build compiles the crate; the first case once passed.
+      for (const [deps, features, path] of [
+        [optional('utoipa') + optional('sqlx'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:sqlx"]', 'sqlx, an infrastructure crate: domain → sqlx'],
+        [optional('lib'), 'openapi = ["dep:lib"]\nstore = ["lib?/db"]\nfull = ["openapi", "store"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // The wire feature brings serde_json in too, but not from the domain itself.
+        [optional('utoipa') + optional('serde_json'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:serde_json"]', 'serde_json, an infrastructure crate: domain → serde_json'],
+        // Two versions of lib: the wire one is allowed, the other is not.
+        [`${optional('lib')}lib2 = { package = "lib", path = "../vendor/lib2", optional = true }\n`, 'openapi = ["lib/db"]\nfull = ["openapi", "lib2/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // Cargo prints lib's subtree under bson, which the wire feature allows.
+        [optional('bson') + optional('lib'), 'openapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]', 'sqlx, an infrastructure crate: domain → lib → sqlx'],
+        // utoipa already reaches serde_json through helper; the domain now does itself.
+        [optional('utoipa') + optional('helper'), 'openapi = ["dep:utoipa"]\nfull = ["openapi", "dep:helper"]', 'serde_json, an infrastructure crate: domain → helper → serde_json'],
+      ]) {
+        domainDeps(dir, deps, `\n[features]\ndefault = ["full"]\n${features}\n`)
+        const r = runArch(dir)
+        assert.equal(r.status, 1, `${features}\n${r.out}`)
+        assert.ok(r.out.includes(`domain reaches ${path} (only when a wire feature and another one are both on)`), r.out)
+        // GitHub's Rust action forces color.
+        assert.equal(runArch(dir, { CARGO_TERM_COLOR: 'always' }).status, 1, `colored: ${features}`)
+      }
+    })
+  })
+
+  test('rust-arch passes a mixed feature that reaches nothing forbidden', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, WIRED)
+      write(dir, 'ws/vendor/lib/Cargo.toml', `${readFileSync(join(ARCH_FIXTURE, 'vendor/lib/Cargo.toml'), 'utf8')}extra = []\n`)
+      const dev = '\n[dev-dependencies]\nlib = { path = "../vendor/lib" }\n'
+      // Resolver 2 builds lib twice: with `db` for bson's build script, without for us.
+      write(dir, 'ws/vendor/bson/Cargo.toml', '[package]\nname = "bson"\nversion = "0.1.0"\nedition = "2021"\n\n[build-dependencies]\nlib = { path = "../lib", features = ["db"] }\n')
+      write(dir, 'ws/vendor/bson/src/lib.rs', '')
+      write(dir, 'ws/vendor/bson/build.rs', 'fn main() {}\n')
+      for (const [deps, tail, features, wire = '"dep:utoipa"'] of [
+        [`${optional('bson')}lib = { path = "../vendor/lib" }\n`, '', 'full = ["openapi"]', '"dep:utoipa", "dep:bson"'],
+        [optional('lib'), '', 'full = ["openapi", "dep:lib"]'],
+        [optional('lib'), '', 'store = ["lib/extra"]\nfull = ["openapi", "lib?/extra"]'],
+        ['lib = { path = "../vendor/lib", features = ["extra"] }\n', '', 'full = ["openapi", "lib/extra"]'],
+        ['', dev, 'full = ["openapi", "lib/db"]'],
+      ]) {
+        domainDeps(dir, optional('utoipa') + deps, `${tail}\n[features]\nopenapi = [${wire}]\n${features}\n`)
+        const r = runArch(dir)
+        assert.equal(r.status, 0, `${features}\n${r.out}`)
+      }
+      // The same two builds of lib, but a mix turns `db` on in ours.
+      domainDeps(dir, `${optional('bson')}lib = { path = "../vendor/lib" }\n`, '\n[features]\nopenapi = ["dep:bson"]\nfull = ["openapi", "lib/db"]\n')
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → lib → sqlx/)
+      // One package path twice: `openapi` builds lib with `db` for our build script only.
+      const build = '\n[build-dependencies]\nlib = { path = "../vendor/lib", features = ["db"], optional = true }\n\n[features]\nopenapi = ["dep:lib"]\n'
+      domainDeps(dir, optional('lib'), `${build}full = ["openapi"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 0, r.out)
+      domainDeps(dir, optional('lib'), `${build}full = ["openapi", "lib/db"]\n`)
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → lib → sqlx/)
+      // A crate the wire feature allows still gains nothing forbidden.
+      write(dir, 'ws/vendor/bson/Cargo.toml', '[package]\nname = "bson"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nsqlx = { path = "../sqlx", optional = true }\n\n[features]\ndb = ["dep:sqlx"]\n')
+      domainDeps(dir, optional('bson'), '\n[features]\nopenapi = ["dep:bson"]\nfull = ["openapi", "bson/db"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain → bson → sqlx/)
+    })
+  })
+
+  test('rust-arch fails on a forbidden crate behind a build-dependency', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      domainDeps(dir, '', '\n[build-dependencies]\nstore = { package = "orm", path = "../vendor/orm" }\n')
+      const r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /domain reaches sqlx, an infrastructure crate: domain → orm → sqlx/)
+    })
+  })
+
+  test('rust-arch fails when the core or a wire feature names nothing', { skip: skipArch, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domian"]\n')
+      let r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /core names domian, not a workspace member \(members: domain, adapter\)/)
+      hexagonal(dir, '[workspace.metadata.hexagonal]\ncore = ["domain"]\nwire-features = ["opnapi"]\n')
+      r = runArch(dir)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, /wire-features names opnapi, a feature of no core member/)
+    })
+  })
+})

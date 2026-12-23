@@ -69,8 +69,8 @@ const runEnv = {
   GOTOOLCHAIN: 'local',
 }
 
-const runJust = (dir, recipe, overrides = []) => {
-  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: runEnv })
+const runJust = (dir, recipe, overrides = [], env = {}) => {
+  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: { ...runEnv, ...env } })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
@@ -248,6 +248,97 @@ describe('go quality gates', { concurrency: 1 }, () => {
       const r = runJust(dir, 'go-check')
       assert.notEqual(r.status, 0, `a red test must fail go-check:\n${r.out}`)
       assert.match(r.out, /FAIL|expected 99/)
+    })
+  })
+})
+
+// go-arch is the hexagonal dependency rule: the shipped `hexagonal-core` depguard
+// rule, with its placeholder module path filled as a consumer would. The fixture's
+// infra imports github.com/lib/pq — a local stand-in — so a clean core passes while
+// an adapter uses a driver.
+const ARCH_FIXTURE = join(REPO, 'test', 'fixtures', 'go-arch')
+const SHIPPED = readFileSync(join(KIT_GO, 'golangci.base.yml'), 'utf8')
+const assembleArch = (dir, config = SHIPPED.replaceAll('example.com/yourmodule', 'example.com/gatearch')) => {
+  assemble(dir)
+  cpSync(ARCH_FIXTURE, join(dir, 'api'), { recursive: true })
+  writeFileSync(join(dir, 'api/.golangci.yml'), config)
+}
+const CORE_IMPORTS = (path, use) =>
+  `package core\n\nimport "${path}"\n\n// Leak is what the core must not reach.\nvar Leak = ${use}\n`
+
+describe('go-arch', { concurrency: 1 }, () => {
+  test('arch: go-arch passes a clean core whose infra imports a driver', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      const r = runJust(dir, 'go-arch')
+      assert.equal(r.status, 0, `a clean core must pass go-arch:\n${r.out}`)
+    })
+  })
+
+  test('arch: go-arch fails when core imports infra', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/internal/core/sub/leak.go',
+        CORE_IMPORTS('example.com/gatearch/internal/infra', 'infra.Key').replace('package core', 'package sub'))
+      const r = runJust(dir, 'go-arch')
+      assert.notEqual(r.status, 0, `core importing infra must fail go-arch:\n${r.out}`)
+      assert.match(r.out, /internal\/core\/sub\/leak\.go.*'example\.com\/gatearch\/internal\/infra' is not allowed from list 'hexagonal-core'/)
+    })
+  })
+
+  test('arch: go-arch fails when core imports a forbidden driver', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/internal/core/leak.go', CORE_IMPORTS('github.com/lib/pq', 'pq.Driver'))
+      const r = runJust(dir, 'go-arch')
+      assert.notEqual(r.status, 0, `core importing a driver must fail go-arch:\n${r.out}`)
+      assert.match(r.out, /'github\.com\/lib\/pq' is not allowed from list 'hexagonal-core': a database driver is an adapter/)
+    })
+  })
+
+  test('arch: go-arch passes a core test that drives an adapter', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/internal/core/order_test.go',
+        'package core_test\n\nimport (\n\t"testing"\n\n\t"example.com/gatearch/internal/core"\n\t"example.com/gatearch/internal/infra"\n)\n\nfunc TestKey(t *testing.T) {\n\tif infra.Key(core.Order{ID: "1"}) == "" {\n\t\tt.Fatal("empty key")\n\t}\n}\n')
+      const r = runJust(dir, 'go-arch')
+      assert.equal(r.status, 0, `a core test may use an adapter:\n${r.out}`)
+    })
+  })
+
+  test('arch: go-arch fails without the hexagonal-core rule', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      const withoutRule = SHIPPED.replace(/^ {4}depguard:[\s\S]*?(?=^formatters:)/m, '')
+      assert.doesNotMatch(withoutRule, /hexagonal-core:/)
+      assembleArch(dir, withoutRule)
+      // A leaking core: the missing rule, not a clean tree, is what must fail.
+      write(dir, 'api/internal/core/leak.go', CORE_IMPORTS('github.com/lib/pq', 'pq.Driver'))
+      const r = runJust(dir, 'go-arch')
+      assert.notEqual(r.status, 0, `go-arch without the rule must fail:\n${r.out}`)
+      assert.match(r.out, /go-arch: no hexagonal-core depguard rule in api\/\.golangci\.yml/)
+    })
+  })
+
+  test('arch: go-arch checks this repository when CDPATH names a clean one', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      for (const name of ['repo', 'other']) {
+        mkdirSync(join(outer, name))
+        assembleArch(join(outer, name))
+      }
+      const dir = join(outer, 'repo')
+      write(dir, 'api/internal/core/leak.go', CORE_IMPORTS('github.com/lib/pq', 'pq.Driver'))
+      const r = runJust(dir, 'go-arch', [], { CDPATH: join(outer, 'other') })
+      assert.notEqual(r.status, 0, `the leaking core must fail go-arch:\n${r.out}`)
+      assert.match(r.out, /'github\.com\/lib\/pq' is not allowed/)
+    })
+  })
+
+  test('arch: go-arch fails while the infra placeholder is unfilled', { skip: skipLint, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir, SHIPPED)
+      const r = runJust(dir, 'go-arch')
+      assert.notEqual(r.status, 0, `the placeholder module path must fail go-arch:\n${r.out}`)
+      assert.match(r.out, /go-arch: the hexagonal-core rule .* still denies example\.com\/yourmodule/)
     })
   })
 })

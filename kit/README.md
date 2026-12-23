@@ -240,7 +240,7 @@ kit/
 │   └── mutation-ci.yaml        # Tier 4 CI job → copy to .gitea/workflows/ (adapt runner)
 ├── ts/                         # JALON — language floor
 │   ├── README.md               # config map: file → destination → recipe
-│   ├── ts.just                 # ts-lint / ts-check / ts-mutate — npm exec --no-install
+│   ├── ts.just                 # ts-lint / ts-check / ts-mutate — local node_modules only
 │   ├── eslint.base.js          # no-explicit-any + no-non-null-assertion → COPY to eslint.config.js
 │   ├── tsconfig.base.json      # strict, no DOM → COPY to tsconfig.json
 │   ├── lefthook.snippet.yml    # Tier 1-2 → merge into root lefthook.yml

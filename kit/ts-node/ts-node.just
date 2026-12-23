@@ -7,11 +7,14 @@
 
 ts_node_dir := "."   # overridden from the root justfile (managed block)
 
+# Runs a tool from the package's node_modules, or fails: local-bin.sh says why not `npm exec`.
+ts_node_local := "sh " + quote(source_directory() / "local-bin.sh") + " " + quote(justfile_directory()) + " " + quote(ts_node_dir)
+
 ts-node-lint:
-    cd {{ts_node_dir}} && npm exec --no-install -- eslint .
+    {{ts_node_local}} eslint .
 ts-node-check: ts-node-lint
-    cd {{ts_node_dir}} && npm exec --no-install -- tsc --noEmit
-    cd {{ts_node_dir}} && npm exec --no-install -- vitest run
+    {{ts_node_local}} tsc --noEmit
+    {{ts_node_local}} vitest run
 
 ts-node-mutate:
-    cd {{ts_node_dir}} && npm exec --no-install -- stryker run --incremental
+    {{ts_node_local}} stryker run --incremental

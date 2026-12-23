@@ -9,14 +9,10 @@ title: "Hexagonal Architecture"
 
 ## Core Principle
 
-Dependencies flow **inward only**. The domain (core) layer is pure and has zero infrastructure dependencies.
-
-```
-[Web / CLI] → [Infrastructure / Adapters] → [Domain / Core]
-                                                    ↑
-                                            NEVER depends on
-                                            anything above
-```
+Dependencies flow **inward only**: `[Web / CLI] → [Adapters] → [Core]`, never the
+reverse. The core is pure, so it survives a change of database, framework or
+transport untouched. Where a stack's hexagonal rule has a `Check:` line, that recipe
+fails a core reaching infrastructure or an adapter; the forbidden list lives there.
 
 ## SOLID, applied here
 
@@ -38,34 +34,19 @@ Use a letter only when it names a cut you already need.
 
 ## Layer Responsibilities
 
-### Domain / Core
+- **Core** — business objects and value types (in CQRS: aggregates, commands,
+  events), capability **ports** with no implementation, query parameters as plain
+  data. Serialization *traits* with no format are acceptable; the format (`json`,
+  `bson`, `xml`) is the adapter's.
+- **Adapters** — implement the ports: database mapping, HTTP clients, auth.
+- **Entry points (web / CLI)** — wiring, routes, middleware, configuration; they
+  drive execution, adapters conform to the ports.
 
-- Defines **business objects** and value types (entities, domain models, enums…)
-- Defines capability **ports** (interfaces/traits) — no implementations
-- In a CQRS context: aggregates, commands, events play the role of business objects
-- Query parameter structures as plain data — no database mapping
-- **Allowed**: error definition libraries, value types (uuid, chrono), HTTP data model libraries used as pure DTOs (e.g. `StatusCode`, `Uri` as value objects — not HTTP clients)
-- **Serialization (pragmatic position)**: serialization *traits / annotations* with no format dependency are acceptable in core (e.g. marker annotations, derive macros that carry no format knowledge). Format-specific serialization (`json`, `bson`, `xml`…) belongs in the infrastructure layer. This is a language-level trade-off — some ecosystems make it harder to avoid than others.
-- **Forbidden**: database drivers, HTTP clients, web frameworks, auth implementations, any infrastructure deps
+## Judgment the checks cannot make
 
-### Infrastructure / Adapters
-
-- Implements ports defined by core
-- All database mapping, HTTP clients, auth implementations live here
-- Depends on core, never the reverse
-
-### Web / CLI (Entry Points)
-
-- Dependency injection wiring
-- Route mounting, middleware, configuration
-- Drives execution (Hollywood Principle: adapters conform to interfaces, they do not drive control flow)
-
-## Critical Rules
-
-- Flag any import in core that references an infra or adapter package
-- Flag any infrastructure type leaking into a domain port signature
-- Query-to-database mapping belongs in the infrastructure layer, never in domain query structs
-- Port signatures must use typed errors — no opaque error boxes in core interfaces
+- No infrastructure type in a port signature or a domain type (below).
+- Query-to-database mapping lives in the adapter, never in a domain query struct.
+- Port signatures use typed errors — no opaque error box in a core interface.
 
 ## Port / Adapter Pattern
 

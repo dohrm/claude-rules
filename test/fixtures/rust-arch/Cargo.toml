@@ -1,0 +1,12 @@
+# Witness workspace for `just rust-arch`. Path crates only, so `cargo tree` needs no
+# network. Under vendor/, by package name: `sqlx` and `serde_json` stand in for the
+# real crates, `orm` is a wrapper that pulls sqlx in, `lib` has sqlx behind its `db`
+# feature, `utoipa` pulls serde_json in.
+# See test/rust-gates.test.mjs.
+[workspace]
+resolver = "2"
+members = ["domain", "adapter"]
+exclude = ["vendor"]
+
+[workspace.metadata.hexagonal]
+core = ["domain"]

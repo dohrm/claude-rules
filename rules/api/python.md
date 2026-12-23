@@ -15,7 +15,8 @@ return annotation, nor a leaked field on a Pydantic model, nor problem+json
 ## Stack
 
 - **FastAPI** — router, `Depends`, lifespan, OpenAPI 3 from the type hints.
-- **Pydantic v2** — wire types. Parse once at the edge; the annotation *is* the schema.
+- **Pydantic v2** — wire types, and domain types when the shape is the same
+  (`hexagonal/python.md`). Parse once at the edge; the annotation *is* the schema.
 - **uvicorn** — the ASGI server (composition root runs it).
 - Serve the spec at `/openapi.json` — the frontend generator reads it — and, in non-prod, the built-in Swagger UI (`docs` path).
 
@@ -30,8 +31,8 @@ Add `python-api` (or `api` + `backend` + `hexagonal`) for an HTTP service.
 - **A Pydantic model — or a `response_model` — is the marker that a type is
   wire-facing**, and that is what to audit on every change (`api/principle.md` —
   leak is deny-by-default). `response_model=` is the knob when the wire must
-  narrow; the return annotation stays the service type. Domain frozen dataclasses
-  are not wire-facing — they stay in `hexagonal/python.md`.
+  narrow; the return annotation stays the service type. A domain `BaseModel`
+  returned by a route is wire-facing too (`hexagonal/python.md`).
 - Input is validated by the Pydantic body/path/query types. No `if not body.x`
   after FastAPI has already parsed.
 - Exception handlers are registered on the app for domain errors **and**
@@ -45,9 +46,9 @@ Add `python-api` (or `api` + `backend` + `hexagonal`) for an HTTP service.
 ## Shape
 
 ```python
-from typing import Annotated, Protocol
+# domain/users.py — Pydantic, no FastAPI
+from typing import Protocol
 from uuid import UUID
-from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 class User(BaseModel):
@@ -56,6 +57,12 @@ class User(BaseModel):
 
 class UserRepository(Protocol):
     async def by_id(self, id: UUID) -> User: ...
+
+# adapters/http/users.py
+from typing import Annotated
+from uuid import UUID
+from fastapi import APIRouter, Depends
+from myapp.domain.users import User, UserRepository
 
 router = APIRouter(prefix="/api/v1")
 
@@ -66,5 +73,5 @@ async def get_user(
     return await users.by_id(id)
 ```
 
-`get_users` reads the port from the container created in `lifespan`. The
-`Protocol` lives in domain; the FastAPI router is an adapter.
+`get_users` reads the port from the container created in `lifespan`. The domain
+model is the response type, passed through (`api/principle.md`).

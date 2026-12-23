@@ -6,7 +6,7 @@
 // tool is a red job, never a skip-as-pass.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -67,8 +67,8 @@ const runEnv = {
   UV_LINK_MODE: 'copy',
 }
 
-const runJust = (dir, recipe, overrides = []) => {
-  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: runEnv })
+const runJust = (dir, recipe, overrides = [], env = {}) => {
+  const r = spawnSync('just', [...overrides, recipe], { cwd: dir, encoding: 'utf8', env: { ...runEnv, ...env } })
   if (r.error) throw r.error
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
@@ -289,6 +289,140 @@ describe('python quality gates', { concurrency: 1 }, () => {
       const r = runJust(dir, 'python-check')
       assert.notEqual(r.status, 0, `deptry must fail python-check:\n${r.out}`)
       assert.match(r.out, /DEP002|requests/)
+    })
+  })
+})
+
+// python-arch is the hexagonal dependency rule: the shipped import-linter contracts,
+// with the placeholder root package filled as a consumer would. The fixture's
+// adapter imports sqlalchemy, so a clean domain passes while an adapter uses a driver.
+const ARCH_FIXTURE = join(REPO, 'test', 'fixtures', 'python-arch')
+const SNIPPET = readFileSync(join(KIT_PY, 'pyproject.snippet.toml'), 'utf8')
+const CONTRACTS = SNIPPET.slice(SNIPPET.indexOf('[tool.importlinter]'))
+const DOMAIN = 'api/src/gate_arch/domain/leak.py'
+
+const assembleArch = (dir, contracts = CONTRACTS.replaceAll('your_package', 'gate_arch')) => {
+  assemble(dir)
+  rmSync(join(dir, 'api'), { recursive: true })
+  cpSync(ARCH_FIXTURE, join(dir, 'api'), { recursive: true })
+  const toml = readFileSync(join(dir, 'api/pyproject.toml'), 'utf8')
+  writeFileSync(join(dir, 'api/pyproject.toml'), `${toml}\n${contracts}`)
+}
+
+describe('python-arch', { concurrency: 1 }, () => {
+  test('the shipped contracts forbid infrastructure roots and leave pydantic out', () => {
+    assert.match(CONTRACTS, /include_external_packages = true/)
+    assert.match(CONTRACTS, /"sqlalchemy"/)
+    assert.match(CONTRACTS, /"fastapi"/)
+    assert.doesNotMatch(CONTRACTS, /"pydantic"/)
+  })
+
+  test('arch: python-arch passes pydantic in domain', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, DOMAIN, 'from pydantic import BaseModel\n\n\nclass Order(BaseModel):\n    id: str\n')
+      const r = runJust(dir, 'python-arch')
+      assert.equal(r.status, 0, `a pydantic domain with a sqlalchemy adapter must pass python-arch:\n${r.out}`)
+      assert.match(r.out, /Contracts: 2 kept, 0 broken/)
+    })
+  })
+
+  test('arch: python-arch fails when domain imports an adapter', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, DOMAIN, 'from gate_arch.adapters.store import SqlOrderStore\n\nSTORE = SqlOrderStore\n')
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `domain importing an adapter must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /hexagonal: the domain never imports an adapter BROKEN/)
+      assert.match(r.out, /gate_arch\.domain is not allowed to import gate_arch\.adapters/)
+    })
+  })
+
+  test('arch: python-arch fails when domain imports sqlalchemy', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, DOMAIN, 'import sqlalchemy.orm\n\nBASE = sqlalchemy.orm.DeclarativeBase\n')
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `domain importing sqlalchemy must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /gate_arch\.domain is not allowed to import sqlalchemy/)
+      assert.match(r.out, /Put it behind a port the domain owns/)
+    })
+  })
+
+  test('arch: python-arch fails when domain reaches sqlalchemy through a helper', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      write(dir, 'api/src/gate_arch/db.py', 'import sqlalchemy\n\nENGINE = sqlalchemy.Engine\n')
+      write(dir, DOMAIN, 'from gate_arch.db import ENGINE\n\nUSED = ENGINE\n')
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `an indirect import of sqlalchemy must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /gate_arch\.domain is not allowed to import sqlalchemy/)
+    })
+  })
+
+  test('arch: python-arch fails without a contract', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir, '')
+      // A leaking domain: the missing contract, not a clean tree, is what must fail.
+      write(dir, DOMAIN, 'import sqlalchemy\n\nUSED = sqlalchemy\n')
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `python-arch without a contract must fail:\n${r.out}`)
+      assert.match(r.out, /python-arch: no import-linter contract in api\/pyproject\.toml/)
+    })
+  })
+
+  test('arch: python-arch checks this repository when CDPATH names a clean one', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((outer) => {
+      for (const name of ['repo', 'other']) {
+        mkdirSync(join(outer, name))
+        assembleArch(join(outer, name))
+      }
+      const dir = join(outer, 'repo')
+      write(dir, DOMAIN, 'import sqlalchemy\n\nUSED = sqlalchemy\n')
+      const r = runJust(dir, 'python-arch', [], { CDPATH: join(outer, 'other') })
+      assert.notEqual(r.status, 0, `the leaking domain must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /gate_arch\.domain is not allowed to import sqlalchemy/)
+    })
+  })
+
+  test('arch: python-arch fails when import-linter is only on PATH or PYTHONPATH', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir)
+      const pyproject = join(dir, 'api/pyproject.toml')
+      writeFileSync(pyproject, readFileSync(pyproject, 'utf8').replace(/^dev = \["import-linter==.*"\]$/m, 'dev = []'))
+      // Synced first: the decoys below would break the package's own build.
+      const sync = spawnSync('uv', ['sync'], { cwd: join(dir, 'api'), encoding: 'utf8', env: runEnv })
+      assert.equal(sync.status, 0, sync.stderr)
+      write(dir, 'decoy/lint-imports', '#!/bin/sh\necho DECOY\n')
+      chmodSync(join(dir, 'decoy/lint-imports'), 0o755)
+      write(dir, 'decoy/importlinter/__init__.py', '')
+      write(dir, 'decoy/importlinter/cli.py', 'def lint_imports_command():\n    print("DECOY")\n')
+      write(dir, 'decoy/tomllib.py', 'def load(f):\n    return {}\n')
+      const r = runJust(dir, 'python-arch', [], {
+        PATH: `${join(dir, 'decoy')}:${process.env.PATH}`,
+        PYTHONPATH: join(dir, 'decoy'),
+      })
+      assert.notEqual(r.status, 0, `a missing import-linter must fail python-arch:\n${r.out}`)
+      assert.doesNotMatch(r.out, /DECOY/)
+      assert.match(r.out, /No module named 'importlinter'/)
+    })
+  })
+
+  test('arch: python-arch fails when a contract names a domain that does not exist', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir, CONTRACTS.replaceAll('your_package', 'gate_arch').replaceAll('gate_arch.domain', 'gate_arch.core'))
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `a contract over a missing module must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /Module 'gate_arch\.core' does not exist/)
+    })
+  })
+
+  test('arch: python-arch fails while the root package placeholder is unfilled', { skip, timeout: TIMEOUT }, () => {
+    withTmpRepo((dir) => {
+      assembleArch(dir, CONTRACTS)
+      const r = runJust(dir, 'python-arch')
+      assert.notEqual(r.status, 0, `the placeholder root package must fail python-arch:\n${r.out}`)
+      assert.match(r.out, /Could not find package 'your_package'/)
     })
   })
 })

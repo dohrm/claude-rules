@@ -12,6 +12,62 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Fixed — a missing TypeScript tool no longer passes the gate
+
+- **Every `ts*` recipe (on update)** runs its tool from `node_modules`, in the package
+  or a parent within the repository, and fails when it is absent. `npm exec --no-install` fell back to a
+  global install or npm's cache, and npm 11 ignores the flag and downloads the package:
+  without dependency-cruiser, `ts-web-arch` ran the registry's `depcruise` placeholder
+  and exited 0. A repo relying on a global `eslint` or `tsc` must install it as a
+  devDependency.
+
+### Added — architecture boundary checks
+
+- **`just rust-arch` (on update, opt-in)** — the hexagonal dependency rule as a gate:
+  declare the core in the workspace `Cargo.toml` (`[workspace.metadata.hexagonal]
+  core = ["domain"]`), then add `rust-arch` to your `check` recipe. It fails without
+  that declaration, and when a core member reaches a forbidden infrastructure crate
+  (`sqlx`, `axum`, `reqwest`, `serde_json`…) or a non-core member, transitively, by
+  package name. Each core member is resolved alone with every feature on except those
+  named in `wire-features`, and those that include one — declare there the optional feature behind a
+  `utoipa::ToSchema` derive, since utoipa pulls `serde_json`. What only a mix of a
+  wire feature and another one reaches still fails. Known limit:
+  under resolver 2, when such a mix changes a package used both by the core and by a
+  build script, it can miss a crate added to the build script only, or report a path
+  that does not exist. Dev-dependencies are not checked. Needs `node`.
+- **`rules/hexagonal/rust.md` and `principle.md`** drop the dependency lists the check
+  now carries.
+- **`just ts-web-arch` (on update, opt-in)** — the portal-flat dependency rule as a
+  gate: `npm i -D dependency-cruiser@18` (Node.js 22+), then add `ts-web-arch` to
+  your `check` recipe. It reads the shipped `dependency-cruiser.cjs` in place and fails
+  without the module map (`src/features` or `src/ui`), on a cross-feature import, on a
+  feature or page imported from `ui/` or `core/`, and on `src/api/generated/` imported
+  outside `features/*/api/`, `core/` and `config/` — type-only imports included, so a
+  component takes its generated types from its feature's `api/`. A local import that
+  resolves nowhere fails: declare the `@/` alias in `tsconfig.json` `paths`.
+- **`rules/portal-flat/principle.md`** drops the dependency diagram the check now
+  carries.
+- **`just go-arch` (on update, opt-in)** — the hexagonal dependency rule as a gate:
+  copy the `hexagonal-core` depguard rule from `.dev/kit/go/golangci.base.yml`
+  (`linters.settings.depguard.rules`) into your `.golangci.yml`, replace
+  `example.com/yourmodule` with your module path, then add `go-arch` to your `check`
+  recipe. It fails without that rule and while the placeholder stays, and when a file
+  under `internal/core/` (tests out) imports `internal/infra` or an infrastructure root
+  (`database/sql`, `pgx`, `gin`, `grpc`, cloud SDKs…). depguard sees direct imports
+  only. No new tool.
+- **`rules/hexagonal/go.md`** drops the dependency diagram and the core's forbidden
+  list the check now carries.
+- **`just python-arch` (on update, opt-in)** — the hexagonal dependency rule as a
+  gate: `uv add --dev "import-linter>=2.17"`, merge `[tool.importlinter]` from
+  `.dev/kit/python/pyproject.snippet.toml` into your `pyproject.toml`, replace
+  `your_package` (and `domain` / `adapters` if yours differ), then add `python-arch` to
+  your `check` recipe. It fails without a contract, on a contract module that does not
+  exist, and when the domain imports the adapters or a framework, driver or SDK root
+  (`fastapi`, `sqlalchemy`, `httpx`, `boto3`…), directly or through another module.
+- **`rules/hexagonal/python.md`** allows Pydantic in the domain and drops the diagram
+  and the forbidden list the check now carries; the `rules/api/python.md` example
+  splits the domain model from the router.
+
 ### Changed — stricter gates
 
 Every lint suppression now carries its reason, and the rule that says so is a gate in

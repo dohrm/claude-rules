@@ -612,6 +612,13 @@ local loop cannot see.
 | **skills/** | procedures & methodologies (`<name>/SKILL.md`) | a methodology is durable; a codebase transformation is not | `/name`, or auto-triggered by the `description:` |
 | **agents/** | subagent definitions (`code-reviewer`, `code-simplifier`) | ~one model release | auto-discovered from `.claude/agents/`; kept thin |
 
+When a recipe enforces a rule's statement, the rule says so on its own line, right
+under the statement: `` Check: `just <recipe>` ``. The prose the check covers leaves
+the rule — the recipe's failure message carries the rule's name and its why, and the
+lists it enforces live once, in the config it reads. The rule keeps the why and the
+judgment cases. `npm test` (`test/check-lines.test.mjs`) fails on a malformed line
+and on a recipe no `kit/**/*.just` defines.
+
 The load-bearing value is **rules + kit** (deterministic, model-independent).
 Agents are the thin, perishable layer — which is why `eval/` exists to detect their
 rot on a model bump.
