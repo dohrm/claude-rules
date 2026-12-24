@@ -28,28 +28,8 @@ is enough at this scale; the unit/index split above exists for
 documents that must stay readable for the life of the project, which this one never
 is.
 
-**"Committed" is one gitignore line, and it is not `.work/`.** What sits *directly*
-in `.work/` is per-tree scratch — the review report, the review prompt, the status
-file — and committing a verdict is how one tree's `CLEAN` ends up authorising
-another's push (`agent/autonomy.md`). What sits in `.work/<slug>/` is the RFC. So
-ignore the files and keep the directories:
-
-```gitignore
-# Working memory. RFCs and loops live in .work/<slug>/ and ARE committed —
-# a PR shows the steps it landed on. What sits directly in .work/ is
-# per-tree scratch: review report, review prompt, status.
-.work/*
-!.work/*/
-```
-
-Allow the directories **by shape, not by name**. A denylist of the scratch files
-breaks silently the day the kit adds one — which is how a repo ends up committing
-`.work/status` months later and nobody notices.
-
-This composes with a second, nested ignore that `kit/common/diff-since.mjs` writes
-and owns: `.work/.gitignore`, carrying `*/.latest_review` and `*/.latest_mutate`,
-so the per-developer gate markers stay private *inside* the slug directories this
-pattern un-ignores. Two rules, two scopes — don't collapse them into one.
+What sits directly in `.work/` is per-tree scratch and stays ignored; the pattern is in
+`.dev/kit/common/README.md` § Ignoring `.work/`.
 
 `.work/<slug>/intent.md` is the same deal one step earlier: it carries **what is
 still open** while a capability is framed and built. It is not an archive and needs
@@ -71,23 +51,20 @@ fix the RFC, not the reading habit.
 Below the threshold, one file is right — a directory for three phases is ceremony,
 and the split is a mechanical migration, not a decision to agonise over.
 
-The numbers are **defaults, not law**: a repo declares its own once in
-`.docs-budgets.json` at the root, and where that file exists it wins over this
-table. Read it before writing.
+The numbers are **defaults, not law**: a repo declares its own in
+`paula.toml`, under `[docs]`, and they win over this table.
 
-```bash
-just docs-check     # index ↔ units (fail); budgets warn unless --strict
-```
+Index and units agreeing, the PRD's format, experience contracts' fields and the budgets:
+Check: `just paula`
 
-`docs/adr/` is `just adr-check`. Wiring: `.dev/kit/common/README.md`. The installer
-never writes `.docs-budgets.json`. The gate does not see a fact living in two
+It does not see a fact living in two
 documents, a shipped unit rewritten to match the code, or an index that answers
 the wrong three questions.
 
 Experience units are living contracts (`product/experience.md`), not frozen delivery
 history. The developer may revise a retained behavior with its checks. Their
 `exploring`/`stable` status and independent visual policy live in the unit, not the
-index. `docs-check` validates their fields and references; it cannot establish
+index. The check cannot establish
 human approval, usability or conformance of the running screen.
 
 ## The unit
@@ -108,9 +85,7 @@ human approval, usability or conformance of the running screen.
 
 The index is the **compaction**, not a table of contents. It must be readable on
 its own and answer exactly three questions: **where are we, what is next, what is
-out**. One line per unit, and a hard budget of one screen — `indexCeiling`, which a
-repo may set per document when its index genuinely needs more
-(`.docs-budgets.json`).
+out**. One line per unit, and a hard budget of one screen.
 
 - It carries only what is needed to navigate and to know status. **Never a fact
   that would have to be updated when a unit changes** — that fact has one home, and
