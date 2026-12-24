@@ -1,10 +1,10 @@
 ---
 paths:
-  - "**/*.rs"
-  - "**/*.go"
-  - "**/*.py"
-  - "**/*.ts"
-  - "**/*.tsx"
+  - "**/mutants.toml"
+  - "**/stryker.config.*"
+  - "**/*mutation*.yml"
+  - "**/*mutation*.yaml"
+  - "**/coverage-ci.y*ml"
 title: "Testing — Coverage, Mutation & the Ratchet"
 ---
 

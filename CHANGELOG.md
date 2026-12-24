@@ -30,6 +30,8 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   `decision-records.md`; `documents.md` moves the `.work/` ignore pattern to the kit's
   README. Both now point to `paula.toml` and `just paula` for what is checked: budgets in
   `.docs-budgets.json` are read by the old scripts only.
+- **`rules/testing/ratchet.md`** loads on the mutation and coverage configuration only, no
+  longer on every source file. `strategy.md` keeps its two rules for whoever writes a test.
 - The kit scripts stay for now. The hexagonal core moves from `Cargo.toml` to `paula.toml`.
 
 ### Fixed — a fresh install passes its own hooks, and `just up` reports a dead stack
