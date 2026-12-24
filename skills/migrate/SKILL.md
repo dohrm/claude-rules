@@ -116,7 +116,7 @@ the same extras as the snapshot.
 
 After the proof: recipes call `.dev/kit/common/*.mjs`. Delete `scripts/`
 **kit clones** only then. Keep local scripts. Move a patched docs ceiling
-into `.docs-budgets.json` at the repo root, never a forked `docs-check.mjs`.
+into `paula.toml` (`.dev/kit/common/README.md` § Moving to paula).
 
 ### 5. lefthook + CI
 

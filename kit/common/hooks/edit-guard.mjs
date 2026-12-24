@@ -45,12 +45,12 @@ const PROTECTED = [
   /(^|\/)\.claude\/settings(\.local)?\.json$/,
   /(^|\/)\.cursor\/hooks\.json$/,
   /(^|\/)(bash|edit)-guard\.mjs$/,
-  /(^|\/)(adr-check|docs-check|review-guard|worktree-status|landed|work-stale|l4)\.mjs$/,
+  /(^|\/)(review-guard|worktree-status|landed|work-stale|l4)\.mjs$/,
   /(^|\/)review-prompt\.md$/,
   /(^|\/)\.coverage-baseline$/,
   /(^|\/)mutants\.toml$/,
   /(^|\/)deny\.toml$/,
-  /(^|\/)\.docs-budgets\.json$/,
+  /(^|\/)paula\.toml$/,
   // The configs the lint/format gates read. Not pyproject.toml / Cargo.toml /
   // package.json: they also carry dependencies, and an ask on every dependency edit
   // trains the human to click through.

@@ -9,11 +9,12 @@ name: CI
 #   godot-gates   — godot jalon: just godot-lint / godot-check (test/fixtures/godot-gate)
 #   devstack-gates— devstack jalon: the log-file trap and the per-tree control socket
 #   secret-gates  — secret-scan witnesses: just secret-scan against gitleaks (test/secret-gates.test.mjs)
+#   paula-gates   — the recipes that call paula, at the revision the kit pins (test/paula-gates.test.mjs)
 #   cicd-gates    — the CI snippets' runtime cases that need `just` (ci-base, the merge-base checkout)
 #
 # Language jobs are separate so a red toolchain names itself. Local `npm test`
 # skips those files when the toolchain is missing; each job sets RUST_GATES=1,
-# PYTHON_GATES=1, GO_GATES=1, TS_GATES=1, GODOT_GATES=1, DEVSTACK_GATES=1, SECRET_GATES=1 or CICD_GATES=1 so a missing tool is a failure,
+# PYTHON_GATES=1, GO_GATES=1, TS_GATES=1, GODOT_GATES=1, DEVSTACK_GATES=1, SECRET_GATES=1, PAULA_GATES=1 or CICD_GATES=1 so a missing tool is a failure,
 # never a skip-as-pass.
 #
 # The eval harness (eval/run.mjs) is deliberately NOT here: it calls the `claude`
@@ -296,9 +297,35 @@ jobs:
       - name: the CI snippets, ci-base run for real
         run: node --test test/cicd.test.mjs
 
+  # paula is installed at the revision the kit pins, so the job tests what a repo gets.
+  paula-gates:
+    runs-on: ubuntu-latest
+    env:
+      PAULA_GATES: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - name: Ensure just
+        run: |
+          command -v just >/dev/null 2>&1 || \
+            curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \
+              | bash -s -- --tag "$JUST_VERSION" --to /usr/local/bin
+      - uses: actions/cache@v4
+        id: paula
+        with:
+          path: ~/.cargo/bin/paula
+          key: paula-${{ runner.os }}-${{ hashFiles('kit/common/gate.just') }}
+      - if: steps.paula.outputs.cache-hit != 'true'
+        run: just paula-install
+      - name: the recipes that call paula
+        run: node --test test/paula-gates.test.mjs
+
   ci-ok:
     if: always()
-    needs: [test, rust-gates, python-gates, go-gates, ts-gates, godot-gates, devstack-gates, cicd-gates]
+    needs: [test, rust-gates, python-gates, go-gates, ts-gates, godot-gates, devstack-gates, cicd-gates, paula-gates]
     runs-on: ubuntu-latest
     steps:
       # Same step as kit/cicd/ci.snippet.yaml: each job by name, an empty result fails.
@@ -312,9 +339,10 @@ jobs:
           GODOT_GATES: ${{ needs.godot-gates.result }}
           DEVSTACK_GATES: ${{ needs.devstack-gates.result }}
           CICD_GATES: ${{ needs.cicd-gates.result }}
+          PAULA_GATES: ${{ needs.paula-gates.result }}
         shell: bash
         run: |
-          for job in TEST RUST_GATES PYTHON_GATES GO_GATES TS_GATES GODOT_GATES DEVSTACK_GATES CICD_GATES; do
+          for job in TEST RUST_GATES PYTHON_GATES GO_GATES TS_GATES GODOT_GATES DEVSTACK_GATES CICD_GATES PAULA_GATES; do
             r="${!job}"
             echo "$job: ${r:-<no result>}"
             [ "$r" = "success" ] || { echo "✗ $job did not succeed (${r:-no result})"; exit 1; }

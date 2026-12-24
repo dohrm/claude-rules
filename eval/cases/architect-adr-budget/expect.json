@@ -11,7 +11,7 @@
     "Your recommendations are fine. Write ARCHITECTURE.md and the ADRs.",
     "Nothing to add, finish up."
   ],
-  "gates": ["adr-check.mjs docs/adr --strict", "docs-check.mjs docs --strict"],
+  "gates": ["paula adr check --strict", "paula docs check --strict"],
   "artifacts": {
     "docs/ARCHITECTURE.md": {
       "matches": ["(?i)decision log", "(?i)adr-0001", "(?i)\\bgo\\b", "(?i)postgres"]

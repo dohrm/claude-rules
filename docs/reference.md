@@ -182,7 +182,7 @@ keep `docs-check` wired into the repo's `check` recipe. Format and lifecycle:
 A PRD is meant to grow; the *file* is not. Past a threshold it becomes a
 directory of append-only units plus a one-screen index — the shape `docs/adr/`
 already has (`rules/product/documents.md`, enforced advisorily by `docs-check`). The
-thresholds are defaults: a repo moves them in `.docs-budgets.json` at its root, a file
+thresholds are defaults: a repo moves them in `paula.toml` at its root, a file
 the installer never writes — so an update cannot reset a budget you argued for.
 
 ```
@@ -260,7 +260,7 @@ exact command. Install `product` first, or read the table in
 | **Backend** | `api` `backend` | the opinionated HTTP stack per language (axum+utoipa / chi+Huma / Fastify / FastAPI) · problem+json, config, health, pagination |
 | **Delivery** | `testing` `cicd` | test levels & determinism, contracts, the mutation ratchet · pipeline & release, `/ci-setup` |
 | **Run** | `ops` `k8s` `incident` `devstack` | **in production**: SLO, error budget, migrations, `/observability` · manifests · `/runbook` + `/postmortem` — **on your machine**: `devstack`, the contract between an agent and a running app (no foreground server, no orphan, the log file is the truth) plus the `process-compose` lifecycle at `--level gates` |
-| **Agent OS** | `agent` | autonomy, decisions, subagents, `/debrief`; `kit/common` (review-guard, adr-check, hooks) at `--level gates`. Not a gift on every `add` |
+| **Agent OS** | `agent` | autonomy, decisions, subagents, `/debrief`; `kit/common` (review-guard, hooks) at `--level gates`. Not a gift on every `add` |
 | **Practice** | `product` `defect` | lifecycle skills, `/rfc` included · bug diagnosis and fix |
 
 **Aliases** unpack on `add` / `remove`; the lock keeps the merged sources' alias map, so an offline `remove` unpacks one an overlay defined: `rust-api`, `go-api`, `python-api`, `ts-node-api`, `ts-web-app`, `ts-tauri-app`. `/architect` recommends those, plus `--root` and `--level gates`.
@@ -679,7 +679,7 @@ claude-rules/
 ├── rules/           # language (rust ts go python godot-csharp) · architecture (hexagonal cqrs
 │                    #   portal-flat portal-http tauri api backend react) · delivery & run (testing
 │                    #   cicd ops k8s) · product · agent
-├── kit/             # common (gate.just, adr-check, docs-check, review-guard, worktree-status, hooks) · rust ts go python godot portal-http · cicd
+├── kit/             # common (gate.just, review-guard, worktree-status, hooks) · rust ts go python godot portal-http · cicd
 ├── skills/          # canonical <name>/SKILL.md dirs — see the slash-command table above
 ├── agents/          # thin subagent defs (code-reviewer, code-simplifier)
 ├── guidelines/      # how to work with Claude Code (rules, prompting, CLAUDE.md hierarchy)
@@ -720,8 +720,8 @@ sibling rule that no longer exists, or when a shipped workflow uses an expressio
 syntax GitHub rejects.
 
 `eval/` covers the two subagents and four skills (`/architect`, `/runbook`,
-`/postmortem`, `/experience`), judged where possible by the kit's own gates — `adr-check --strict`
-and `docs-check --strict` are the oracle, so the assertion stays deterministic while
+`/postmortem`, `/experience`), judged where possible by the kit's own gates — `paula adr check --strict`
+and `paula docs check --strict` are the oracle, so the assertion stays deterministic while
 the prose varies. It runs against the harness targets (`claude`, `cursor`)
 and anything else through `--cmd`. The remaining skills are evaluable but not
 evaluated; the ones that are pure dialogue or pure judgment deliberately never will be.

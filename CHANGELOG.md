@@ -12,6 +12,18 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Removed — the gate scripts paula replaces (breaking for every repo with a document or architecture gate)
+
+- **`adr-check.mjs`, `docs-check.mjs`, `experience-check.mjs`, `hexagonal-check.mjs` and
+  `dependency-cruiser.cjs`** are gone. `just adr-check`, `adr-retired`, `docs-check`,
+  `rust-arch` and `ts-web-arch` keep their names and run paula.
+- **To migrate**: `just paula-install`, locally and in CI; move `.docs-budgets.json` to
+  `paula.toml`; declare the core and the portal there. Steps and key mapping:
+  `.dev/kit/common/README.md` § Moving to paula. A missing paula, a leftover
+  `.docs-budgets.json` or a missing declaration fails the recipe and says what to do.
+- A justfile or workflow that calls one of the scripts by path must call the recipe.
+- The hook guards now ask before an edit to `paula.toml`.
+
 ### Changed — paula carries the rules it checks (breaking for `rust` and `portal-flat`)
 
 - **`just paula` (on update, opt-in)** runs [paula](https://github.com/dohrm/paula), pinned
@@ -28,11 +40,10 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   what is never delegable.
 - **`rules/agent/decisions.md`** moves the shared repository procedure to
   `decision-records.md`; `documents.md` moves the `.work/` ignore pattern to the kit's
-  README. Both now point to `paula.toml` and `just paula` for what is checked: budgets in
-  `.docs-budgets.json` are read by the old scripts only.
+  README. Both now point to `paula.toml` and `just paula` for what is checked.
 - **`rules/testing/ratchet.md`** loads on the mutation and coverage configuration only, no
   longer on every source file. `strategy.md` keeps its two rules for whoever writes a test.
-- The kit scripts stay for now. The hexagonal core moves from `Cargo.toml` to `paula.toml`.
+- The hexagonal core moves from `Cargo.toml` to `paula.toml`.
 
 ### Fixed — a fresh install passes its own hooks, and `just up` reports a dead stack
 

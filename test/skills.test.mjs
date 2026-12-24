@@ -202,8 +202,7 @@ test('eval cases are well formed', () => {
       assert.ok(existsSync(join(REPO, 'rules', d)), `${where}: requests rules/${d}, which does not exist`)
 
     for (const spec of expect.gates || []) {
-      const script = spec.split(/\s+/)[0]
-      assert.ok(existsSync(join(REPO, 'kit', 'common', script)), `${where}: gate "${script}" is not in kit/common/`)
+      assert.match(spec, /^paula (adr|docs|prd) check( --strict)?$/, `${where}: gate "${spec}" is not a paula check`)
     }
 
     // A skill case has no default prompt, and an agent case needs something to review.

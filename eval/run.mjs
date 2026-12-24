@@ -254,12 +254,11 @@ function resolveArtifact(ws, pattern) {
   return readdirSync(dir).filter(n => re.test(n)).map(n => join(dir, n)).filter(f => statSync(f).isFile())
 }
 
-/** The kit gate we ship to consumers, run against what the skill just wrote. */
+/** The gate a consuming repository runs (paula), against what the skill just wrote. */
 function runGate(ws, spec) {
-  const [script, ...args] = spec.split(/\s+/)
-  const r = spawnSync(process.execPath, [join(REPO, 'kit', 'common', script), ...args],
-    { cwd: ws, encoding: 'utf8' })
-  return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') }
+  const [cmd, ...args] = spec.split(/\s+/)
+  const r = spawnSync(cmd, args, { cwd: ws, encoding: 'utf8' })
+  return { ok: r.status === 0, out: r.error ? `${cmd}: ${r.error.message}` : (r.stdout || '') + (r.stderr || '') }
 }
 
 function assertCase(ws, out, expect, fileText, fileBefore) {
