@@ -96,6 +96,31 @@ is not removed by a gate — rotate it first.
 values of `.claude-rules.lock` through, which gitleaks can report as API keys. A repo
 that already has one merges the allowlist of `.dev/kit/common/gitleaks.toml`.
 
+## Ignoring `.work/`
+
+**"Committed" is one gitignore line, and it is not `.work/`.** What sits *directly*
+in `.work/` is per-tree scratch — the review report, the review prompt, the status
+file — and committing a verdict is how one tree's `CLEAN` ends up authorising
+another's push (`agent/autonomy.md`). What sits in `.work/<slug>/` is the RFC. So
+ignore the files and keep the directories:
+
+```gitignore
+# Working memory. RFCs and loops live in .work/<slug>/ and ARE committed —
+# a PR shows the steps it landed on. What sits directly in .work/ is
+# per-tree scratch: review report, review prompt, status.
+.work/*
+!.work/*/
+```
+
+Allow the directories **by shape, not by name**. A denylist of the scratch files
+breaks silently the day the kit adds one — which is how a repo ends up committing
+`.work/status` months later and nobody notices.
+
+This composes with a second, nested ignore that `kit/common/diff-since.mjs` writes
+and owns: `.work/.gitignore`, carrying `*/.latest_review` and `*/.latest_mutate`,
+so the per-developer gate markers stay private *inside* the slug directories this
+pattern un-ignores. Two rules, two scopes — don't collapse them into one.
+
 ## Experience contracts in docs-check
 
 When `docs/experience/` exists, `docs-check` also checks its index, unique IDs,

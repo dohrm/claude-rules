@@ -27,17 +27,11 @@ Cadence — none of these is "wait for the human" or "wait for the PR":
 | Per push | CI | a **witness**, same tools on the PR diff |
 | Per pull request | `mutate-diff` in CI (Tier 4) | do the tests *assert*? — **the gate**, not a witness |
 
-**The coherent block is the RFC phase** — one PR — not the step. Say it plainly because the
-drift is one-way: a loop that commits per task starts running Tier 3 per task, and
-then Tier 3 is a tax somebody eventually removes.
+**The coherent block is the RFC phase** — one PR — not the step.
 
-Tier 3 is code review; Tier 4 is mutation (or the weaker Go coverage ratchet).
-Review is minutes and its feedback can redesign a block, so it stays close. Mutation
-was measured at tens of minutes, and its remaining lever is `-j` — cores a laptop
-cannot spend while the editor and the agent are using them. It moved to the PR,
-where it **blocks the merge once calibrated and ratcheted**. Shipped snippets
-start non-blocking to measure the baseline; declare that state rather than claiming
-enforcement. One round trip per survivor is accepted as the price.
+Tier 4 is mutation (or the weaker Go coverage ratchet). It **blocks the merge once
+calibrated and ratcheted**; while a shipped snippet is still non-blocking, declare that
+state rather than claiming enforcement.
 
 `just code-review` writes `.work/review-report.md`. `just review-guard` (pre-push,
 no LLM) reads it. Marker rules: `.dev/kit/common/review-guard.mjs`.
@@ -89,78 +83,12 @@ ambiguity the code cannot settle asks, which is escalation, not failure.
 
 ## L4 — delegation inside a checked domain
 
-L4 is L3 plus the checkpoints an RFC's `## Delegation board` delegates. No
-board, or an empty list, means L3.
-
-| The board may delegate | Never delegable |
-|---|---|
-| a phase merge into the RFC's integration branch `rfc/<slug>` | an ADR status; a new acceptance criterion, User Story or scope change |
-| a hold whose check is a command (a date included) | a hold that needs production, or someone else's sign-off |
-| a `changed:` local decision | a hard bypass; the merge of `rfc/<slug>` into the base branch; `Shipped` |
-| review passes from the board's pass envelope, while every open 🔴 is one the RFC decides | a spec gap; a change to `**Stakes**` |
-
-**The domain is checked at launch, never assumed.** Before the first phase, prove each
-prerequisite and log one `ODD:` line per check:
-
-- the stopping condition runs and fails for the reason the RFC gives. When the RFC
-  writes its own witness, the condition already names it and fails on its absence: a
-  runner that skips a missing file passes, which is not failing first. A change whose
-  condition cannot fail first, pure prose for instance, cannot run at L4;
-- every delegated hold has a check command;
-- every executor on the board is installed and answers;
-- `.work/<slug>/rfc.md` is committed on `rfc/<slug>`, so every phase tree has it;
-- every cap is written — the budget per executor, review passes per phase, rejected
-  rounds per phase. An empty one fails. The pass envelope is optional: absent is 0;
-- every phase that rewrites state or touches concurrency, given to an executor model
-  other than the orchestrator's, has a `## Model` covering its steps. Write it first,
-  or keep that phase on the orchestrator's model.
-
-One failure → rewrite `**Autonomy**` to L3, log `dropped to L3: <why>`, and go on at L3.
-
-**Outside the domain, reach the minimal-risk condition**: a case the board does not
-cover, a cap reached, a phase rejected past its cap. Merge nothing half-done into
-`rfc/<slug>`, leave the phase branches as they are, escalate under
-`## Blocked on the human`, and stop.
-
-**The orchestrator is the executor's human.** It owns the RFC and the integration tree,
-and is the only writer of `rfc.md`. Each phase goes to an executor — a coding agent and
-a model the board lists, as an in-harness sub-agent or a detached process (`claude -p`,
-`codex exec`, `opencode run`) — in its own tree on `phase/<slug>/<n>`.
-
-- **It delegates only what it received.** An executor runs at L3 at most, picked for
-  its model, and merges nothing. Its escalation goes to the orchestrator, which settles
-  it if the board covers it and escalates to the human otherwise.
-- **A review finding is not a requirement.** Once its phase reaches the board's
-  review-pass cap, the executor escalates to the orchestrator instead of running
-  another pass; the brief passes the cap as `review_cap`, and `just code-review`
-  refuses past it. The orchestrator answers that escalation from the board's pass
-  envelope, without the human, only while every open 🔴 is `budget:` — its
-  `**Model**` line quotes the RFC, or is `none`. The fix is then the RFC already
-  written, and asking the human only buys a rubber stamp. A `**Model**: gap` is a
-  `spec-gap:`, escalated by the executor without fixing it and by the orchestrator to the
-  human, whatever the envelope holds: improvising it is how an executor invents policy.
-  An envelope spent to 0 is a cap reached.
-  A review-driven fix that adds a persisted event, a command, an
-  aggregate state, a worker or a lease the RFC does not name is a scope escalation,
-  whatever the review says: the executor escalates it and does not build it.
-- **The brief is the RFC and the phase number**, never a summary rewritten from it.
-- **It judges artifacts, not accounts.** A phase merges through `just l4-merge`, which
-  re-judges the phase HEAD and merges on that fresh verdict alone; `escalate` is
-  escalated. That authority is the orchestrator's convention plus CI: no host guard
-  stops a hand merge. The executor's report is a claim. `WARNINGS` do not block: the
-  journal keeps them for the final report, never for another fix round. A rejected
-  round is re-briefed with `review_cap` = the passes already spent plus the board's cap.
-- **It never writes in an executor's tree** while that executor runs.
-
-Reviewers are unrestricted: a stronger or different model reviewing is where
-independence is cheapest.
-
-**The human merges the RFC.** The `rfc/<slug>` → base PR carries the final report:
-every delegated decision with its proof and reversibility, the assumptions, the
-`changed:` lines, each hold with its check output, each phase's Tier 3 `WARNINGS`,
-the RFC-wide scope report, and where the run diverged from the plan. A hold that needs production is a merge
-point: the human merges what precedes it, and the run resumes from the new base once
-the hold's check passes.
+L4 is L3 plus the checkpoints an RFC's `## Delegation board` delegates. No board, or an
+empty list, means L3. Never delegable: an ADR status; a new acceptance criterion, User
+Story or scope change; a spec gap; a change to `**Stakes**`; a hold that needs production
+or someone else's sign-off; a hard bypass; `Shipped`; the merge into the base branch.
+**Before launching or orchestrating at L4, read `l4.md` in the `/rfc` skill**: the domain check, the
+orchestrator's duties and the caps are there.
 
 ## One tree, one writer
 
@@ -175,27 +103,12 @@ just tree <slug>     # prints the path; one tree per RFC
 just tree-rm <slug>  # tree AND branch, at the merge, in one act
 ```
 
-Every tree on the machine lives under one root (`$CR_WORKTREES`, default
-`~/.worktrees/<repo>/<slug>`) — outside every repo, because a checkout nested in a
-repo is one every tool scans. **One tree, one branch, one RFC**: `.work/<slug>/` is per-tree and holds that
-RFC, so any other split puts one work unit in two trees.
-
 **Parallelise across RFCs that touch disjoint code, never across phases.** The
 phases of one RFC traverse the same layers and collide by construction: they run in
-sequence, in its tree.
-
-**At L4, the orchestrator decides.** Each phase gets its own tree
-(`just tree <slug>-p<n> phase/<slug>/<n>`, run from the integration tree). Before
-running phases in parallel, it writes in the RFC the dependency graph it relies on.
-A merge conflict goes back to that phase's executor to rebase. The orchestrator never
-resolves it in the executor's tree. In a phase tree, the executor writes nothing under
-`.work/<slug>/` except the gates' files and the review's ticket cache. The RFC lives in
-the integration tree.
+sequence, in its tree. L4 alone may differ (§ L4).
 
 The tree dies with the work. `tree-rm` removes nothing unless the tree is clean and
-the branch is merged — a squash merge included — so a forest of detached branches is
-something you have to build on purpose. `just status` reports every tree, and the
-`.work/` left behind by work that is over; it never gates.
+the branch is merged. `just status` reports every tree.
 
 The human is a writer too. When they edit the tree an RFC owns — legitimate, and
 declared as a `human:` line in `## Log` (`skills/rfc`) — that line is a
@@ -215,10 +128,6 @@ RFC is an escalation, not a merge conflict to resolve on your own.
 - **Soft — traced bypass allowed.** Minor style/lint only, with a justification
   comment on the same line. No bare `#[allow]` / `eslint-disable` / `# noqa` /
   `# type: ignore`.
-
-The git floor (`lefthook`) and the harness layer (`kit/common/hooks/`, opt-in)
-make bypass expensive and loud, not impossible. Wiring:
-`.dev/kit/common/hooks/README.md`. This rule is still the rule.
 
 **Declare every bypass.** No silent TODO, skipped test, placeholder, or stub.
 

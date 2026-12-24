@@ -35,10 +35,8 @@ its behavior is enough to explore alternatives. No special research mode is
 required. An accepted ADR records the current arbitration; its status is not
 evidence that the design still meets today's needs.
 
-For a focused challenge, use `/solution-exploration` when installed. If the skill
-is absent (for example in an agent-only installation), follow this procedure
-directly: compare credible options from the problem and current non-decision
-evidence first, and make a provisional recommendation visible before reading
+Use `/solution-exploration` when installed. Otherwise: compare credible options from the
+problem and current non-decision evidence first, and make a provisional recommendation visible before reading
 ADRs or decision-log sections of
 `docs/ARCHITECTURE.md`. Then read the original rationale, including rejected
 options, check which constraints still hold, and map impacts and migration costs.
@@ -80,32 +78,22 @@ declared once per project in the header of `docs/ARCHITECTURE.md`:
 `> Shared decisions: <repository URL>` (or `none`). Ask for it when a project starts
 (`/architect`, `/onboard`) and whenever it is missing; record the answer.
 
-- Read the shared records that bear on the change — through the forge CLI (`gh`,
-  `tea`) or a local checkout, read-only. An accepted shared record binds like an
-  Accepted project ADR; a project change that contradicts it is an escalation.
-- When the project shows something with impact on the organization — a practice
-  worth generalizing, a shared decision that hurts here, a policy gap, a repeated
-  project ADR that is really enterprise policy — **propose a PR on the shared
-  repository**: a `Proposed` record, with this project's evidence. Prepare it, then
-  ask before opening it: a PR is outward-facing. Never merge it, never set a status.
-- Write it for the shared repository's audience: no detail the project would not
-  share with every other project of the organization.
+An accepted shared record binds like an Accepted project ADR; a project change that
+contradicts it is an escalation. Reading them, and proposing a change there:
+`agent/decision-records.md` § Shared repository. Ask before opening that PR, never merge
+it, never set a status.
 
 ## The ceremony stops at the ADR
 
-An ADR is the **only** document with a ceremony. Generalising it to the rest is how a
-repository loses the ability to change its mind.
+An ADR is the **only** document with a ceremony.
 
 | Document | Regime |
 |---|---|
 | `docs/adr/**` | **Ceremony** — the rule above, and `agent/decision-records.md`. |
 | `EXPERIENCE.md`, `docs/experience/*`, `DESIGN.md`, `DATA-MODEL.md`, `ARCHITECTURE.md`, the PRD, `.work/*` | **Amended in place** — a human's feedback on the built artifact outranks prose written before that artifact existed. |
 
-The asymmetry is about what the document holds, not about how much it matters. The
-others are **descriptive**: they say what the product does, so the running product is
-a better source than the guess that preceded it. An ADR is an **arbitration** — what
-was refused and at what cost — and `Alternatives considered` is not something you can
-observe on a screen. Only a new arbitration replaces an arbitration.
+The others are **descriptive**: the running product is a better source than they are. An
+ADR is an **arbitration**, and only a new arbitration replaces it.
 
 Experience contracts can be `stable` on the developer's explicit instruction
 (`product/experience.md`). This protects retained behavior, not an ADR-like
@@ -128,9 +116,5 @@ So when a human corrects the thing they have just used:
 
 ## Before you write one
 
-The shape — statuses, the one-record-one-decision test, section budgets,
-`Implemented`, amendments, what `just adr-check` enforces — is
-**`agent/decision-records.md`**, path-scoped to `docs/adr/`. Creating the first
-record of a session may not open one, so **read it before writing rather than
-guessing the format**: a record of the wrong shape is one a human postpones, which
-is a decision that does not happen.
+**Read `agent/decision-records.md` before writing a record**: it loads on `docs/adr/`,
+and creating the first record of a session may not open one.

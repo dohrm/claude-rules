@@ -9,15 +9,13 @@ The boundary this serves — an agent proposes, a human decides — is in
 `agent/decisions.md`, and it is always in context. This is the shape of the record
 itself, and it loads when you open one.
 
-```bash
-just adr-check     # status, Proposed-on-create, status-line vs HEAD
-```
+`paula adr new` creates a numbered `Proposed` record; `paula adr schema` prints the
+statuses, sections and word ceiling this repository uses. The check covers those, the
+status transitions and dangling references.
+Check: `just paula`
 
-`--strict` turns the word ceiling and extra-section warnings into failures.
-Wiring: `.dev/kit/common/README.md`. Ceiling override: `.docs-budgets.json`
-`adr.unitCeiling`. Canonical sections are not a setting. The gate does not see
-whether `Implemented` earned its lines, whether an amendment stayed under five,
-or whether overflow went to the right home.
+It does not see whether `Implemented` earned its lines, whether an amendment stayed
+under five, or whether overflow went to the right home.
 
 ## Statuses
 
@@ -49,8 +47,7 @@ breeds status-line bookkeeping and gets cited as if it still bound.
   `Rejected` first), never an `Accepted` one. Any other deletion is a proposal
   (`/adr-review`); the human's merge is the act.
 - **A retired record is read back from git**: `just adr-retired` lists them,
-  `just adr-retired NNNN` prints one; without the kit, `git log --diff-filter=D --name-only -- docs/adr/`, then
-  `git show <commit>^:docs/adr/NNNN-slug.md`.
+  `just adr-retired NNNN` prints one.
 
 ## One record, one decision
 
@@ -81,7 +78,7 @@ does not happen, so length is not a neutral property of the document.
 | Alternatives considered | 2–4 bullets, **one line each**: the option, then the trade-off that killed it. |
 | Implemented *(optional, post-hoc)* | ~150 words — see below. |
 
-**~400 words for the whole record, 600 as a hard ceiling.** Past that, one of three
+**~400 words for the whole record.** Past the ceiling, one of three
 things is true, and the fix is never to compress the prose:
 
 - it decides more than one thing → split it;
@@ -98,10 +95,6 @@ things is true, and the fix is never to compress the prose:
 | Component boundaries, stack overview, the decision index | `docs/ARCHITECTURE.md` |
 | Sequencing, steps, local choices, what ships when | `.work/<slug>/rfc.md` (ephemeral, while the feature is open) |
 | The argument for the decision, and its cost | **the ADR** |
-
-**No section outside the canonical set** — Context, Decision, Consequences,
-Alternatives considered, Implemented. An invented heading is an overflow valve: it
-is how a 400-word record becomes a 2,000-word one.
 
 ## Implemented — closing the loop
 
@@ -140,3 +133,16 @@ The human reads it, changes the status line, and commits that change:
 
 The commit is what makes the acceptance real — and it is the one signal an agent
 does not produce on its own, which is why the gate keys on it.
+
+## Shared repository
+
+- Read the shared records that bear on the change — through the forge CLI (`gh`,
+  `tea`) or a local checkout, read-only. An accepted shared record binds like an
+  Accepted project ADR; a project change that contradicts it is an escalation.
+- When the project shows something with impact on the organization — a practice
+  worth generalizing, a shared decision that hurts here, a policy gap, a repeated
+  project ADR that is really enterprise policy — **propose a PR on the shared
+  repository**: a `Proposed` record, with this project's evidence. Prepare it, then
+  ask before opening it: a PR is outward-facing. Never merge it, never set a status.
+- Write it for the shared repository's audience: no detail the project would not
+  share with every other project of the organization.

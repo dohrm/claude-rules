@@ -59,6 +59,14 @@ source review and human usability judgment are distinct evidence.
 - **Every bug fix arrives with the test that fails without it.** That test is the
   proof the cause was found, not just the symptom.
 
+## Coverage and mutation
+
+- Never set a coverage percentage as a goal: it is met by tests that assert nothing. Read
+  coverage as a map of untested error paths and branches.
+- A surviving mutant means a missing assertion, dead code or an equivalent mutant. Prefer
+  delete > assert > exclude. Before triaging one, or moving a baseline, read
+  `testing/ratchet.md`.
+
 ## Flaky tests
 
 A test that fails intermittently is worse than no test: it trains the team to
