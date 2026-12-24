@@ -87,7 +87,7 @@ L4 is L3 plus the checkpoints an RFC's `## Delegation board` delegates. No board
 empty list, means L3. Never delegable: an ADR status; a new acceptance criterion, User
 Story or scope change; a spec gap; a change to `**Stakes**`; a hold that needs production
 or someone else's sign-off; a hard bypass; `Shipped`; the merge into the base branch.
-**Before launching or orchestrating at L4, read `agent/l4.md`**: the domain check, the
+**Before launching or orchestrating at L4, read `l4.md` in the `/rfc` skill**: the domain check, the
 orchestrator's duties and the caps are there.
 
 ## One tree, one writer
@@ -105,7 +105,7 @@ just tree-rm <slug>  # tree AND branch, at the merge, in one act
 
 **Parallelise across RFCs that touch disjoint code, never across phases.** The
 phases of one RFC traverse the same layers and collide by construction: they run in
-sequence, in its tree. L4 alone may differ (`agent/l4.md` § Trees at L4).
+sequence, in its tree. L4 alone may differ (§ L4).
 
 The tree dies with the work. `tree-rm` removes nothing unless the tree is clean and
 the branch is merged. `just status` reports every tree.

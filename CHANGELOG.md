@@ -23,8 +23,8 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
   integration crate, `skip_all`, `Other(String)`, the core's dependencies, the portal's
   imports. **Without `just paula` in your gate, nothing states `skip_all` or the ban on
   `Other(String)` for Rust any more, and nothing checks the rest**: wire it when you update.
-- **`rules/agent/l4.md`** (new) takes the L4 section out of `autonomy.md`, unchanged, and loads on
-  `.work/**/*.md`. `autonomy.md` keeps the levels, the hard checkpoints and the list of
+- **`skills/rfc/l4.md`** (new) takes the L4 section out of `autonomy.md`, unchanged: only
+  `/rfc` runs at L4. `autonomy.md` keeps the levels, the hard checkpoints and the list of
   what is never delegable.
 - **`rules/agent/decisions.md`** moves the shared repository procedure to
   `decision-records.md`; `documents.md` moves the `.work/` ignore pattern to the kit's

@@ -173,7 +173,7 @@ condition is the RFC's and whose state file is `.work/<slug>/rfc.md`. At every l
 stop on a hard checkpoint (an ADR status, a new acceptance criterion, a scope change,
 a gate bypass) and on a hold.
 
-**At L4** (`agent/autonomy.md` § L4), you orchestrate, and executors implement:
+**At L4** (read [l4.md](l4.md) first), you orchestrate, and executors implement:
 
 1. **Check the domain first.** Log one `ODD:` line per prerequisite. On any failure,
    rewrite `**Autonomy**` to L3, log `dropped to L3: <why>`, and run as L3.
