@@ -4,8 +4,6 @@ paths:
 title: "Rust Logging (tracing)"
 ---
 
-Clippy does not see this.
-
 | Level | Usage |
 |-------|-------|
 | `error` | Handling boundary — not at every `?` |
@@ -18,7 +16,6 @@ One log where propagation stops. Log before `let _ = …`. Never log a secret �
 
 ```rust
 info!(user_id = %id, "creating user");
-#[instrument(skip_all, fields(user_id = %cmd.user_id))]
 ```
 
-`skip_all` + explicit `fields` — never auto-log params. Instrument entry points, not hot inner functions. I/O crates declare `tracing`.
+A span names its `fields` explicitly. Instrument entry points, not hot inner functions. I/O crates declare `tracing`.

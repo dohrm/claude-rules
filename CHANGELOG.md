@@ -12,6 +12,19 @@ slot** — pin a ref (`--ref <tag>`) if you need the guarantee `0.x` does not gi
 
 ## [Unreleased]
 
+### Changed — paula carries the rules it checks (breaking for `rust` and `portal-flat`)
+
+- **`just paula` (on update, opt-in)** runs [paula](https://github.com/dohrm/paula), pinned
+  by `paula_rev`; `just paula-install` installs it. Declare the modules in `paula.toml`,
+  then add `paula` to your `check` recipe in place of `rust-arch`, `ts-web-arch`,
+  `adr-check` and `docs-check`.
+- **`rules/rust/{test-layout,logging,error-handling}.md`, `rules/hexagonal/rust.md` and
+  `rules/portal-flat/principle.md`** drop what paula checks: inline test modules, one
+  integration crate, `skip_all`, `Other(String)`, the core's dependencies, the portal's
+  imports. **Without `just paula` in your gate, nothing states `skip_all` or the ban on
+  `Other(String)` for Rust any more, and nothing checks the rest**: wire it when you update.
+- The kit scripts stay for now. The hexagonal core moves from `Cargo.toml` to `paula.toml`.
+
 ### Fixed — a fresh install passes its own hooks, and `just up` reports a dead stack
 
 - **`init`** excludes `.dev/**` from the language hooks: a TypeScript or Python repo could

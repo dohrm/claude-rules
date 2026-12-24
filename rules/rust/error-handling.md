@@ -13,5 +13,5 @@ title: "Rust Error Handling"
 | CLI / `main.rs` | `anyhow` or `miette` |
 
 - Never `Box<dyn Error>` in domain crates, never `anyhow` in port signatures.
-- One error enum per boundary; variants named after *what* failed, not *where*. No `Other(String)`.
+- One error enum per boundary; variants named after *what* failed, not *where*.
 - Propagate with `?`. Log before `let _ = …`.
