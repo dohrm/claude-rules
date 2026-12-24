@@ -710,6 +710,18 @@ adr-check:
     # Directories or files whose ADR numbers are not references to docs/adr/ (fixtures, templates):
     #   { "adr": { "referenceExclude": ["test/fixtures/"] } }
 
+# ── Architecture, source and document rules ────────────────────────────────
+# Opt-in: declare the modules in paula.toml, then add `paula` to `check` above. It covers
+# what rust-arch, ts-web-arch, adr-check and docs-check do, plus Rust source conventions.
+# A failure names its rule; `paula explain <rule>` prints the why, an example and the fix.
+# Override `paula_rev` in the root justfile to move the pin.
+paula_rev := "4cbb677cac9dd0c3db4915b74489e0fbb3396a09"
+paula:
+    paula check
+
+paula-install:
+    cargo install --locked --git https://github.com/dohrm/paula --rev {{paula_rev}} paula
+
 # Read-only, never a gate — works wherever this file is imported, in `check` or not. A
 # record deleted from docs/adr/ lives in git history; this reads it back.
 # Retired ADRs: `just adr-retired` lists them, `just adr-retired NNNN` prints one.

@@ -27,10 +27,8 @@ src/
 
 ## Dependency Rules
 
-Dependencies point down the map: a page assembles layouts and features, a feature
-uses `ui/` and `core/`. No feature imports another; `ui/` and `core/` import no
-feature and no page. The rules and their why: the kit's `dependency-cruiser.cjs`.
-Check: `just ts-web-arch`
+Dependencies point down the map.
+Check: `just paula`
 
 - `ui/` — pure visual; no API, domain, or global state. Tailwind + CVA; no dynamic class strings that escape the compiler scan.
 - `layouts/` — shells with slots/children only; no business content.
