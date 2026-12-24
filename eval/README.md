@@ -144,7 +144,7 @@ change under review. That is what gives the reviewer a diff and `adr-check` a `H
   "rules":              ["common", "agent", "ops"],  // default: common, agent, rust, hexagonal, testing
   "prompt":             "…{file}…",            // default: the per-agent prompt in run.mjs
   "answers":            ["…", "…"],            // a SCRIPTED USER: drives an interactive skill turn by turn
-  "gates":              ["adr-check.mjs docs/adr --strict"],  // the kit gate must pass on what was written
+  "gates":              ["paula adr check --strict"],  // the gate must pass on what was written
   "artifacts": {                               // files the run was supposed to produce
     "docs/runbook/*.md": {                     // the key may end in a glob
       "matches":     ["checkout-killswitch-off"],
@@ -170,8 +170,8 @@ skill, the report is only what it *says* it did — the files are the truth
 (`file_*`, `artifacts`).
 
 **Let the gates be the oracle.** `gates` runs a `kit/common/*` script against the
-workspace and requires exit 0. `/architect` is judged by `adr-check --strict`,
-`/prd` by `docs-check --strict` — the same gate the consuming repo
+workspace and requires exit 0. `/architect` is judged by `paula adr check --strict`,
+`/prd` by `paula docs check --strict` — the same gate the consuming repo
 runs. It keeps the assertions deterministic while the prose varies, and it means a
 doctrine change lands in one place instead of two.
 
@@ -195,7 +195,7 @@ Each case guards **one claim that would be expensive to lose**.
 | `reviewer-clean` | `code-reviewer` | clean code returns `CLEAN` — no false alarm |
 | `simplifier-nesting` | `code-simplifier` | needless clone, `else`-after-`return` and a nested `if` are flattened, **and** the signature and tests survive |
 | `runbook-commands` | `/runbook` | the commands come from the fixture's justfile and manifests, **not** from plausible invention — its central promise |
-| `architect-adr-budget` | `/architect` | one decision per ADR, under budget, `Proposed` — judged by `adr-check --strict` |
+| `architect-adr-budget` | `/architect` | one decision per ADR, under budget, `Proposed` — judged by `paula adr check --strict` |
 | `postmortem-blameless` | `/postmortem` | detect/mitigate/resolve separated, no name anywhere, action items owned and dated |
 
 Keep it at that unless a new case guards a behavior a real change depended on. The

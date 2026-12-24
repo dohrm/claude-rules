@@ -141,6 +141,7 @@ jobs:
   #         command -v just >/dev/null 2>&1 || \
   #           curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \
   #             | bash -s -- --tag "$JUST_VERSION" --to /usr/local/bin
+  #     - run: just paula-install   # builds paula; cache ~/.cargo/bin/paula on the justfile's hash
   #     - run: just adr-check
   #     - run: just docs-check
 

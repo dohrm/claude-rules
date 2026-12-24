@@ -51,13 +51,11 @@ rust_audit := "cargo deny check advisories"
 rust-audit:
     cd {{rust_dir}} && {{rust_audit}}
 
-# Opt-in, like `adr-check`: add `rust-arch` to `check` in the root justfile once the
-# workspace declares its core (`[workspace.metadata.hexagonal] core = [...]`, and
-# `wire-features` when an adapter turns on a core feature). It
-# fails when that declaration is missing. The why and the forbidden crates are in
-# hexagonal-check.mjs, next to this file.
+# Opt-in: the hexagonal dependency rule alone; `just paula` (kit/common) includes it. The
+# core is declared in paula.toml, and the recipe fails without that declaration.
 rust-arch:
-    node {{quote(source_directory() / "hexagonal-check.mjs")}} {{quote(rust_dir)}}
+    @command -v paula >/dev/null || { echo "paula is not installed — run: just paula-install (kit/common), or see https://github.com/dohrm/paula" >&2; exit 2; }
+    paula arch rust
 
 # The audit leaves the gate unless the diff touches the lock. An advisory database
 # moves on its own schedule, not with the diff: an audit inside `*-check` turns a

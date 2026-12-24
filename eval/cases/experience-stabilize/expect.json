@@ -17,7 +17,7 @@
     }
   },
   "gates": [
-    "docs-check.mjs docs --strict"
+    "paula docs check --strict"
   ],
   "judge": "Does it preserve the actor-scoped behavior, record the real developer instruction, leave visual composition free and accurately report runtime verification as unavailable, without requiring an ADR or another approval?"
 }

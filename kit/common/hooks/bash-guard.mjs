@@ -111,7 +111,7 @@ const FORGE_MERGE = /\b(?:gh\s+pr|glab\s+mr|tea\s+(?:pulls?|pr))\s+merge(?![\w-]
 // `*.just` is in the list because the recipes live in an IMPORTED library now, not in
 // the justfile: guarding only the file that holds the `import` lines would leave the
 // commands the gate actually runs unguarded.
-const GATE_SRC = String.raw`(?<![\w.-])(?:lefthook\.ya?ml|[Jj]ustfile|\S*\.just|\.coverage-baseline|mutants\.toml|deny\.toml|\.docs-budgets\.json|\.claude/settings(?:\.local)?\.json|\.cursor/hooks\.json|\.git(?:hub|ea)/workflows/\S*|(?:adr-check|docs-check|review-guard|bash-guard|edit-guard|l4)\.mjs|review-prompt\.md)`
+const GATE_SRC = String.raw`(?<![\w.-])(?:lefthook\.ya?ml|[Jj]ustfile|\S*\.just|\.coverage-baseline|mutants\.toml|deny\.toml|paula\.toml|\.claude/settings(?:\.local)?\.json|\.cursor/hooks\.json|\.git(?:hub|ea)/workflows/\S*|(?:review-guard|bash-guard|edit-guard|l4)\.mjs|review-prompt\.md)`
 
 /** A redirect whose target is a gate file, and a mutating command carrying one in the
  *  SAME segment. Both halves come from the shared REDIRECT/MUTATOR sources above, so

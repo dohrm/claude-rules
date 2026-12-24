@@ -56,7 +56,7 @@ Quoted text is scrubbed before matching, so `git commit -m "drop the -n flag"` i
 not a bypass. Matching stays inside the current `|;&` segment, and the write and the
 gate file must be *correlated* — the redirect has to target the gate file, or the
 mutating command has to carry it. Tested independently, `just check > /dev/null;
-node .dev/kit/common/docs-check.mjs` escalates, and that command RUNS the gate rather
+node .dev/kit/common/review-guard.mjs` escalates, and that command RUNS the gate rather
 than writing it.
 
 The gate layer includes `*.just`: the recipes live in the imported library, so guarding

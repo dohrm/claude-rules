@@ -1,0 +1,15 @@
+version = 1
+
+[adr]
+# Not references to docs/adr/: eval/adr-bench quotes its vendored snapshot's numbering,
+# these test files build fixture corpora inline (accepted: a stale reason comment in them
+# goes unreported), skills/architect carries the template ADR every consumer installs.
+reference-exclude = [
+    "eval/adr-bench/",
+    "skills/architect/",
+    "test/adr-bench.test.mjs",
+    "test/cli.test.mjs",
+    "test/gates.test.mjs",
+    "test/paula-gates.test.mjs",
+    "test/skills.test.mjs",
+]

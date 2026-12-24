@@ -37,9 +37,9 @@ Needs **just >= 1.27** (`import` landed in 1.18; the duplicate-override settings
 | `lefthook` | `brew install lefthook` | `brew install lefthook` (Linuxbrew), or `npm install -g lefthook` | `scoop install lefthook`, or `npm install -g lefthook` |
 | Node.js >= 18 | `brew install node` | your distro's package manager, or [nvm](https://github.com/nvm-sh/nvm) | `winget install OpenJS.NodeJS.LTS` (or `scoop install nodejs`) |
 | `gitleaks` (for `secret-scan`) | `brew install gitleaks` | a release binary from [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks/releases) | `winget install Gitleaks.Gitleaks` (or `scoop install gitleaks`) |
+| `paula` (for `paula`, `adr-check`, `docs-check`, `rust-arch`, `ts-web-arch`) | `just paula-install` | `just paula-install` | `just paula-install` — all three build it with a Rust toolchain |
 
-Node is not optional even in a pure Rust/Go/Python repo: `adr-check.mjs`,
-`docs-check.mjs`, `review-guard.mjs`, `worktree-status.mjs`, `diff-since.mjs`,
+Node is not optional even in a pure Rust/Go/Python repo: `review-guard.mjs`, `worktree-status.mjs`, `diff-since.mjs`,
 `review-context.mjs`, `ocr-candidates.mjs`, `publish-summary.mjs`, `state-check.mjs`, `scope-report.mjs`, `l4.mjs`, `landed.mjs` and `work-stale.mjs` all run on it (that's the reason they're Node rather
 than bash — see the parent `kit/README.md`), and `dup-check` / `rules-check`
 shell out to `npx`.
@@ -53,7 +53,7 @@ shell out to `npx`.
 | `godot/godot.just` | `godot-lint`, `godot-check` (+ the three variables you must override) |
 | your `justfile` | the imports, `*_dir`, `check`, `mutate-diff`, `base` if the trunk is not `origin/main` |
 
-The scripts the recipes call (`adr-check.mjs`, `docs-check.mjs`, `review-guard.mjs`,
+The scripts the recipes call (`review-guard.mjs`,
 `worktree-status.mjs`, `publish-summary.mjs`, `state-check.mjs`, `scope-report.mjs`, `l4.mjs`, `diff-since.mjs`, `review-context.mjs`,
 `work-slug.mjs`, `landed.mjs`, `work-stale.mjs`, `ocr-candidates.mjs`, `review-prompt.md`) ship **in this directory** and are called
 from here. There is nothing to move into `scripts/`: gate and implementation are
@@ -121,19 +121,43 @@ and owns: `.work/.gitignore`, carrying `*/.latest_review` and `*/.latest_mutate`
 so the per-developer gate markers stay private *inside* the slug directories this
 pattern un-ignores. Two rules, two scopes — don't collapse them into one.
 
-## Experience contracts in docs-check
+## Moving to paula
 
-When `docs/experience/` exists, `docs-check` also checks its index, unique IDs,
-actor/scope, status, visual policy, behavior/evidence sections and local links.
-`stable` requires a declared developer validation source; `specified` requires
-links to supplied visual references. HTTP(S) references are syntax-checked offline,
-not fetched. Local targets must exist; anchors and their contents are not checked.
-The helper `experience-check.mjs` ships beside `docs-check.mjs`; update both together
-(the installer copies the common kit directory). No new recipe or configuration.
+`adr-check`, `docs-check`, `rust-arch` and `ts-web-arch` keep their names and now run
+paula. After `claude-rules update`:
 
-Legacy single-file `EXPERIENCE.md` remains valid. The checker does not authenticate
-approval or verify a UI: evidence may explicitly remain unverified. Format and
-lifecycle are in `rules/product/experience.md` in the source library.
+1. `just paula-install`, and the same step in CI before `just check`.
+2. Move `.docs-budgets.json` to `paula.toml`, then delete it. The recipes stop while it exists.
+
+   | `.docs-budgets.json` | `paula.toml` |
+   |---|---|
+   | `prd.indexCeiling`, `plan.indexCeiling` | `[docs]` `prd = { index-ceiling = 1500 }` |
+   | `unitCeiling`, `splitLines`, `splitAt` | `unit-ceiling`, `split-lines`, `split-at` |
+   | `adr.unitCeiling` | `[adr]` `unit-ceiling` |
+   | `adr.referenceExclude`, `adr.externalPrefixes` | `[adr]` `reference-exclude`, `external-prefixes` |
+   | `null` (no ceiling) | `"none"` |
+
+3. If the gate has `rust-arch` or `ts-web-arch`, declare the modules:
+
+   ```toml
+   version = 1
+
+   [[module]]
+   path = "apps/api"
+   lang = "rust"
+
+   [module.hexagonal]          # was [workspace.metadata.hexagonal] in Cargo.toml
+   core = ["domain"]
+   wire-features = ["openapi"]
+
+   [[module]]
+   path = "apps/web"
+   lang = "typescript"
+   layout = "portal-flat"
+   ```
+
+`just paula` runs more than the four recipes: ADR and PRD formats and the Rust source
+conventions too. Expect new findings when a repository moves to it.
 
 ## Local T3/T4 runs measure the block, not the branch
 
@@ -422,7 +446,7 @@ Two things the proof does not cover, so check them by hand:
 - **`.gitignore`**, if you enable mutation or code review: `pr.diff`, `coverage.out`,
   `.work/`, `mutants/`, `reports/`.
 
-If the old justfile referenced `scripts/adr-check.mjs` (or the other gate scripts),
+If the old justfile referenced `scripts/review-guard.mjs` (or the other gate scripts),
 those copies under `scripts/` are now dead — the library calls them in
 `.dev/kit/common/`. Delete them after step 4 passes, not before: they are what the
 baseline ran with.

@@ -12,19 +12,15 @@ import { REPO, registry, runCli, runCliBare, withTmpRepo, read, has } from './he
 const lockOf = dir => JSON.parse(read(dir, '.claude-rules.lock'))
 const ok = r => { assert.equal(r.status, 0, `cli failed (${r.status}):\n${r.stderr}${r.stdout}`); return r }
 
-test('experience contracts ship for all targets and the installed document gate runs', () => {
+test('experience contracts ship for all targets, and no retired gate script does', () => {
   withTmpRepo(dir => {
     ok(runCli(['add', 'product', 'agent', '--level', 'gates', '--agent', 'claude,codex,cursor'], dir))
     assert.ok(has(dir, '.claude/rules/product/experience.md'))
     assert.ok(has(dir, '.cursor/rules/product/experience.mdc'))
     assert.ok(has(dir, '.claude/skills/experience/SKILL.md'))
     assert.ok(has(dir, '.agents/skills/experience/SKILL.md'))
-    mkdirSync(join(dir, 'docs'), { recursive: true })
-    writeFileSync(join(dir, 'docs/EXPERIENCE.md'), '# Experience\n[Missing](experience/missing.md)\n')
-    const r = spawnSync(process.execPath, [join(dir, '.dev/kit/common/docs-check.mjs')],
-      { cwd: dir, encoding: 'utf8' })
-    assert.equal(r.status, 1, r.stderr)
-    assert.match(r.stderr, /missing reference experience\/missing.md/)
+    for (const gone of ['adr-check.mjs', 'docs-check.mjs', 'experience-check.mjs'])
+      assert.ok(!has(dir, `.dev/kit/common/${gone}`), gone)
   })
 })
 

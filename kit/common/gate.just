@@ -694,50 +694,39 @@ secret-scan mode="range":
         *) printf "secret-scan: unknown mode %s — use 'range' (default) or 'staged'.\n" {{quote(mode)}} >&2; exit 2 ;;
     esac
 
-# ── Decisions ──────────────────────────────────────────────────────────────
-# Opt-in: add `adr-check` to `check` above if the repo keeps ADRs under docs/adr/.
-# An agent proposes a decision, a human accepts it — and accepting means committing
-# the status line, which is the one signal an agent does not produce on its own.
-# Doctrine: rules/agent/decisions.md. Node (>=18) rather than bash, so `just check`
-# stays cross-platform; the script is a no-op when there are no ADRs and no reference to one
-# (the reference scan needs git — exit 2 when git cannot run inside a repository).
-adr-check:
-    node {{kit}}/adr-check.mjs
-    # Size/section budgets are advisory above. Enforce them with:
-    #   node {{kit}}/adr-check.mjs docs/adr --strict
-    # Move the ceiling for THIS repo in .docs-budgets.json (never in the script — an
-    # update overwrites it):  { "adr": { "unitCeiling": 900 } }
-    # Directories or files whose ADR numbers are not references to docs/adr/ (fixtures, templates):
-    #   { "adr": { "referenceExclude": ["test/fixtures/"] } }
-
-# ── Architecture, source and document rules ────────────────────────────────
-# Opt-in: declare the modules in paula.toml, then add `paula` to `check` above. It covers
-# what rust-arch, ts-web-arch, adr-check and docs-check do, plus Rust source conventions.
-# A failure names its rule; `paula explain <rule>` prints the why, an example and the fix.
+# ── Architecture, source and document rules: paula ────────────────────────
+# https://github.com/dohrm/paula. Opt-in: add `paula` to `check` above to run every rule
+# this repo gives something to verify, or one of the recipes below for a single subject.
+# Declarations and budgets live in paula.toml at the root. A failure names its rule;
+# `paula explain <rule>` prints the why, an example and the fix. Budgets warn; enforce
+# them with `paula check --strict`.
 # Override `paula_rev` in the root justfile to move the pin.
 paula_rev := "4cbb677cac9dd0c3db4915b74489e0fbb3396a09"
-paula:
+paula: _paula
     paula check
 
 paula-install:
     cargo install --locked --git https://github.com/dohrm/paula --rev {{paula_rev}} paula
 
-# Read-only, never a gate — works wherever this file is imported, in `check` or not. A
-# record deleted from docs/adr/ lives in git history; this reads it back.
-# Retired ADRs: `just adr-retired` lists them, `just adr-retired NNNN` prints one.
-adr-retired id="":
-    @node {{kit}}/adr-check.mjs --retired {{quote(id)}}
+# paula does not read .docs-budgets.json: a budget left there would be dropped in silence.
+_paula:
+    @command -v paula >/dev/null || { echo "paula is not installed — run: just paula-install" >&2; exit 2; }
+    @[ ! -e .docs-budgets.json ] || { echo ".docs-budgets.json is no longer read — move its budgets to paula.toml ([adr], [docs]) and delete it; the mapping is in .dev/kit/common/README.md" >&2; exit 2; }
 
-# ── Living documents ───────────────────────────────────────────────────────
-# Opt-in: add `docs-check` to `check` above if the repo keeps a PRD/PLAN under docs/.
-# A document meant to grow is a directory of units plus a compacted index — this fails
-# on an index and its units disagreeing (dangling link, unreferenced unit) and warns on
-# the budgets. Doctrine: rules/product/documents.md. No-op with no docs/.
-# Enforce the budgets too with: node {{kit}}/docs-check.mjs docs --strict
-# Budgets are defaults — move them for THIS repo in .docs-budgets.json (never in the
-# script, which an update overwrites):  { "prd": { "indexCeiling": 1500 } }
-docs-check:
-    node {{kit}}/docs-check.mjs
+# An agent proposes a decision, a human accepts it by committing the status line.
+# Doctrine: rules/agent/decisions.md. Nothing to check without docs/adr/.
+adr-check: _paula
+    paula adr check
+
+# Read-only, never a gate. `just adr-retired` lists the records deleted from docs/adr/,
+# `just adr-retired NNNN` prints one from git history.
+adr-retired id="": _paula
+    @paula adr retired {{quote(id)}}
+
+# An index and its units agree; experience contracts are well-formed. Doctrine:
+# rules/product/documents.md. Nothing to check without docs/.
+docs-check: _paula
+    paula docs check
 
 # ── The agent install itself ───────────────────────────────────────────────
 # Opt-in: add `rules-check` to `check` above once the install has settled. It audits
